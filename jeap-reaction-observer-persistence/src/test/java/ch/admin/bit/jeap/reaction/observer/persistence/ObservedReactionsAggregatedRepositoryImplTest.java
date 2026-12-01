@@ -10,26 +10,30 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static ch.admin.bit.jeap.reaction.observer.domain.aggregation.TimeUtils.getStartOfDay;
 import static ch.admin.bit.jeap.reaction.observer.domain.aggregation.TimeUtils.getToday;
 import static java.util.Collections.*;
 import static java.util.UUID.randomUUID;
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ContextConfiguration(classes = PersistenceAutoConfiguration.class)
+@MockitoBean(types = ReactionObserverMetrics.class)
 @Slf4j
 class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContainerBase {
 
     private static final Map<String, String> actionProps = Map.of("actionKey1", "actionValue1", "actionKey2", "actionValue2");
+    private static final String STATISTICS_COMPONENT = "statistics-component";
 
     @Autowired
     private JpaReactionRepository jpaReactionRepository;
@@ -71,7 +75,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
 
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
 
-        Map<Long, Integer> medianPerReaction = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(1L));
+        Map<Long, Integer> medianPerReaction = mediansSince(getToday().minusDays(1L));
         assertEquals(1, medianPerReaction.size());
         assertTrue(medianPerReaction.containsValue(15));
     }
@@ -96,7 +100,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
 
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
 
-        Map<Long, Integer> medianPerReaction = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(1L));
+        Map<Long, Integer> medianPerReaction = mediansSince(getToday().minusDays(1L));
         assertEquals(1, medianPerReaction.size());
         assertTrue(medianPerReaction.containsValue(15));
     }
@@ -132,7 +136,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
 
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
 
-        Map<Long, Integer> medianPerReaction = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(1L));
+        Map<Long, Integer> medianPerReaction = mediansSince(getToday().minusDays(1L));
         assertEquals(3, medianPerReaction.size());
         assertTrue(medianPerReaction.containsValue(10));
         assertTrue(medianPerReaction.containsValue(20));
@@ -159,7 +163,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
 
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
 
-        Map<Long, Integer> medianPerReaction = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(1L));
+        Map<Long, Integer> medianPerReaction = mediansSince(getToday().minusDays(1L));
         assertEquals(1, medianPerReaction.size());
         assertTrue(medianPerReaction.containsValue(15));
     }
@@ -184,7 +188,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
 
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
 
-        Map<Long, Integer> medianPerReaction = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(1L));
+        Map<Long, Integer> medianPerReaction = mediansSince(getToday().minusDays(1L));
         assertEquals(1, medianPerReaction.size());
         assertTrue(medianPerReaction.containsValue(15));
     }
@@ -215,7 +219,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
 
 
-        Map<Long, Integer> medianPerReaction = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(1L));
+        Map<Long, Integer> medianPerReaction = mediansSince(getToday().minusDays(1L));
         assertEquals(1, medianPerReaction.size());
         assertTrue(medianPerReaction.containsValue(6));
     }
@@ -242,7 +246,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(yesterday.toLocalDate());
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
 
-        Map<Long, Integer> medianPerReaction = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(1L));
+        Map<Long, Integer> medianPerReaction = mediansSince(getToday().minusDays(1L));
         assertEquals(2, medianPerReaction.size());
         assertTrue(medianPerReaction.containsValue(10));
         assertTrue(medianPerReaction.containsValue(20));
@@ -302,7 +306,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
 
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
 
-        Map<Long, Integer> medianPerReaction = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(1L));
+        Map<Long, Integer> medianPerReaction = mediansSince(getToday().minusDays(1L));
         assertEquals(2, medianPerReaction.size());
         assertTrue(medianPerReaction.containsValue(8));
         assertTrue(medianPerReaction.containsValue(7));
@@ -327,7 +331,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
 
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
 
-        Map<Long, Integer> medianPerReaction = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(1L));
+        Map<Long, Integer> medianPerReaction = mediansSince(getToday().minusDays(1L));
         assertEquals(2, medianPerReaction.size());
         assertTrue(medianPerReaction.containsValue(8));
         assertTrue(medianPerReaction.containsValue(7));
@@ -345,7 +349,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
     }
 
     @Test
-    void getMedianPerReaction_returnsCorrectMedian() {
+    void getStatisticsPerReaction_returnsCorrectMedian() {
         Reaction reaction = new Reaction("system1", "component1", "rMedian",
                 new Observation("t1", "triggerType", "triggerFqn", Map.of()),
                 List.of(new Observation("a1", "actionType", "actionFqn", Map.of())),
@@ -360,7 +364,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday().minusDays(1));
         observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday().minusDays(2));
 
-        Map<Long, Integer> medians = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(3));
+        Map<Long, Integer> medians = mediansSince(getToday().minusDays(3));
 
         // Assert
         assertEquals(1, medians.size(), "Expected one entry in the medians map");
@@ -369,9 +373,10 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
     }
 
     @Test
-    void getMedianPerReaction_returnsEmptyMapWhenNoData() {
-        Map<Long, Integer> medians = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(1));
-        assertTrue(medians.isEmpty(), "Expected empty map when no data is present");
+    void getStatisticsPerReaction_returnsEmptyMapWhenNoData() {
+        Map<Long, ReactionStatistics> statistics =
+                observedReactionsAggregatedRepository.getStatisticsPerReaction(getToday().minusDays(1));
+        assertTrue(statistics.isEmpty(), "Expected empty map when no data is present");
     }
 
     @Test
@@ -411,7 +416,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
     }
 
     @Test
-    void getMedianPerReaction_hasTheReactionsObservedSince_alsoWithACountOfZero() {
+    void getStatisticsPerReaction_hasTheReactionsReportedSince_alsoWithACountOfZero() {
         String system = "system1";
         String component = "component1";
         ZonedDateTime startOfDay = getStartOfDay();
@@ -424,7 +429,7 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
         reactionRepository.save(recentReaction);
         save(new ObservedReaction(component, "recent", new Timeframe(startOfDay, startOfDay.plusHours(1)), 5));
 
-        // zeroCountReaction: observed today but with a count of zero - must still be considered observed
+        // zeroCountReaction: reported today but with a count of zero - must still be included
         Reaction zeroCountReaction = new Reaction(system, component, "zero",
                 new Observation("t1", "triggerType", "triggerFqn", Map.of()),
                 List.of(new Observation("a1", "actionType", "actionFqn", Map.of())), startOfDay);
@@ -445,11 +450,191 @@ class ObservedReactionsAggregatedRepositoryImplTest extends PostgresTestContaine
         Long zeroFk = jpaReactionRepository.findIdByComponentAndReactionId(component, "zero").orElseThrow();
         Long oldFk = jpaReactionRepository.findIdByComponentAndReactionId(component, "old").orElseThrow();
 
-        Map<Long, Integer> medians = observedReactionsAggregatedRepository.getMedianPerReaction(getToday().minusDays(32));
+        Map<Long, Integer> medians = mediansSince(getToday().minusDays(32));
 
         assertEquals(5, medians.get(recentFk), "recently observed reaction must be included");
-        assertEquals(0, medians.get(zeroFk), "reaction observed with count 0 must still be included");
+        assertEquals(0, medians.get(zeroFk), "reaction reported with count 0 must still be included");
         assertFalse(medians.containsKey(oldFk), "reaction observed only before the window must be excluded");
         assertEquals(2, medians.size());
+    }
+
+    private Map<Long, Integer> mediansSince(LocalDate fromDate) {
+        return observedReactionsAggregatedRepository.getStatisticsPerReaction(fromDate).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().median()));
+    }
+
+    // ---- the reaction model version of a daily count ----
+
+    @Test
+    void aggregation_givesTheDayTheHighestModelVersionAmongItsCounts() {
+        long reactionFk = saveReaction("mixedDay");
+        save(count("mixedDay", getStartOfDay(), 3, 1));
+        save(count("mixedDay", getStartOfDay().plusHours(1), 2, 2));
+
+        observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
+
+        assertThat(dailyCounts(reactionFk)).containsExactly(new DailyCount(getToday(), 5, 2));
+    }
+
+    @Test
+    void aggregation_ignoresTheModelVersionOfACountOfZero() {
+        // The emitter with model version 2 has reported the reaction without executing it
+        long reactionFk = saveReaction("zeroOfTheHigherVersion");
+        save(count("zeroOfTheHigherVersion", getStartOfDay(), 5, 1));
+        save(count("zeroOfTheHigherVersion", getStartOfDay().plusHours(1), 0, 2));
+
+        observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
+
+        assertThat(dailyCounts(reactionFk)).containsExactly(new DailyCount(getToday(), 5, 1));
+    }
+
+    @Test
+    void aggregation_leavesTheModelVersionOfADayOfCountsOfZeroEmpty() {
+        long reactionFk = saveReaction("zerosOnly");
+        save(count("zerosOnly", getStartOfDay(), 0, 2));
+        save(count("zerosOnly", getStartOfDay().plusHours(1), 0, 1));
+
+        observedReactionsAggregatedRepository.aggregateObservedReactionsForDay(getToday());
+
+        assertThat(dailyCounts(reactionFk)).containsExactly(new DailyCount(getToday(), 0, null));
+    }
+
+    // ---- the statistics of a reaction ----
+
+    @Test
+    void getStatisticsPerReaction_theLastDayObservedIsTheLastDayWithACountGreaterThanZero() {
+        long reactionFk = saveReaction("lastObserved");
+        LocalDate day5 = getToday().minusDays(5);
+        LocalDate day8 = getToday().minusDays(2);
+        LocalDate day9 = getToday().minusDays(1);
+        insertDailyCount(reactionFk, day5, 4, 1);
+        insertDailyCount(reactionFk, day8, 10, 2);
+        insertDailyCount(reactionFk, day9, 0, null);
+
+        ReactionStatistics statistics = statisticsSince(getToday().minusDays(30), reactionFk);
+
+        // The median is over all three days, the day with a count of zero included
+        assertThat(statistics).isEqualTo(new ReactionStatistics(4, day8, 2, 2, true));
+        assertThat(statistics.isObserved()).isTrue();
+    }
+
+    @Test
+    void getStatisticsPerReaction_ofAReactionOnlyReportedWithCountsOfZero_hasAMedianAndNothingElse() {
+        long reactionFk = saveReaction("zeroCounts");
+        insertDailyCount(reactionFk, getToday().minusDays(2), 0, null);
+        insertDailyCount(reactionFk, getToday().minusDays(1), 0, null);
+
+        ReactionStatistics statistics = statisticsSince(getToday().minusDays(30), reactionFk);
+
+        assertThat(statistics).isEqualTo(new ReactionStatistics(0, null, null, null, false));
+        assertThat(statistics.isObserved()).isFalse();
+    }
+
+    @Test
+    void getStatisticsPerReaction_theHighestModelVersionIsOverTheWholeWindow_theLastOneOfTheLastDayObserved() {
+        // Counted by model version 2 once, and by model version 1 afterwards
+        long reactionFk = saveReaction("rolledBack");
+        insertDailyCount(reactionFk, getToday().minusDays(3), 4, 2);
+        insertDailyCount(reactionFk, getToday().minusDays(1), 6, 1);
+
+        ReactionStatistics statistics = statisticsSince(getToday().minusDays(30), reactionFk);
+
+        assertThat(statistics).isEqualTo(new ReactionStatistics(5, getToday().minusDays(1), 2, 1, true));
+    }
+
+    @Test
+    void getStatisticsPerReaction_aCountedDayWithoutModelVersion_makesTheModelVersionsUnknown() {
+        long reactionFk = saveReaction("unknownDay");
+        insertDailyCount(reactionFk, getToday().minusDays(3), 4, null);
+        insertDailyCount(reactionFk, getToday().minusDays(1), 6, 1);
+        // A day with a count of zero never has a model version, and does not make them unknown
+        long otherReactionFk = saveReaction("zeroDay");
+        insertDailyCount(otherReactionFk, getToday().minusDays(3), 0, null);
+        insertDailyCount(otherReactionFk, getToday().minusDays(1), 6, 1);
+
+        assertThat(statisticsSince(getToday().minusDays(30), reactionFk))
+                .isEqualTo(new ReactionStatistics(5, getToday().minusDays(1), 1, 1, false));
+        assertThat(statisticsSince(getToday().minusDays(30), otherReactionFk))
+                .isEqualTo(new ReactionStatistics(3, getToday().minusDays(1), 1, 1, true));
+    }
+
+    @Test
+    void getStatisticsPerReaction_whenTheLastDayObservedHasNoModelVersion_thenThereIsNoLastModelVersion() {
+        long reactionFk = saveReaction("unknownLastDay");
+        insertDailyCount(reactionFk, getToday().minusDays(3), 4, 2);
+        insertDailyCount(reactionFk, getToday().minusDays(1), 6, null);
+
+        assertThat(statisticsSince(getToday().minusDays(30), reactionFk))
+                .isEqualTo(new ReactionStatistics(5, getToday().minusDays(1), 2, null, false));
+    }
+
+    @Test
+    void getStatisticsPerReaction_ofADayAggregatedMoreThanOnce_takesTheHighestModelVersionOfThatDay() {
+        long reactionFk = saveReaction("aggregatedTwice");
+        LocalDate lastDay = getToday().minusDays(1);
+        insertDailyCount(reactionFk, getToday().minusDays(3), 4, 2);
+        insertDailyCount(reactionFk, lastDay, 2, 1);
+        insertDailyCount(reactionFk, lastDay, 10, 2);
+        insertDailyCount(reactionFk, lastDay, 20, null);
+        // A row of the last day with a count of zero is not a count of that day
+        insertDailyCount(reactionFk, lastDay, 0, 3);
+
+        ReactionStatistics statistics = statisticsSince(getToday().minusDays(30), reactionFk);
+
+        assertThat(statistics.lastObserved()).isEqualTo(lastDay);
+        // The highest one among the rows of the day with a model version and a count greater than zero
+        assertThat(statistics.lastModelVersion()).isEqualTo(2);
+        assertThat(statistics.modelVersionsKnown()).isFalse();
+        // Every row of a day is part of the median, as it was before: 0, 2, 4, 10, 20
+        assertThat(statistics.median()).isEqualTo(4);
+        // The highest model version is the one over all rows of the window
+        assertThat(statistics.maxModelVersion()).isEqualTo(3);
+    }
+
+    @Test
+    void getStatisticsPerReaction_onlySeesTheDaysWithinTheWindow() {
+        long reactionFk = saveReaction("leavingTheWindow");
+        insertDailyCount(reactionFk, getToday().minusDays(31), 4, 2);
+        insertDailyCount(reactionFk, getToday().minusDays(30), 6, 1);
+
+        assertThat(statisticsSince(getToday().minusDays(31), reactionFk))
+                .isEqualTo(new ReactionStatistics(5, getToday().minusDays(30), 2, 1, true));
+        assertThat(statisticsSince(getToday().minusDays(30), reactionFk))
+                .isEqualTo(new ReactionStatistics(6, getToday().minusDays(30), 1, 1, true));
+        assertThat(observedReactionsAggregatedRepository.getStatisticsPerReaction(getToday().minusDays(29)))
+                .doesNotContainKey(reactionFk);
+    }
+
+    private record DailyCount(LocalDate date, int count, Integer reactionModelVersion) {
+    }
+
+    private List<DailyCount> dailyCounts(long reactionFk) {
+        return jdbcTemplate.query("""
+                        select date, count, reaction_model_version from observed_reactions_aggregated
+                        where reaction_fk = ? order by date""",
+                (row, _) -> new DailyCount(row.getObject("date", LocalDate.class), row.getInt("count"),
+                        row.getObject("reaction_model_version", Integer.class)), reactionFk);
+    }
+
+    private void insertDailyCount(long reactionFk, LocalDate date, int count, Integer reactionModelVersion) {
+        jdbcTemplate.update("""
+                insert into observed_reactions_aggregated (reaction_fk, component, date, count, reaction_model_version)
+                values (?, ?, ?, ?, ?)""", reactionFk, STATISTICS_COMPONENT, date, count, reactionModelVersion);
+    }
+
+    private ReactionStatistics statisticsSince(LocalDate fromDate, long reactionFk) {
+        return observedReactionsAggregatedRepository.getStatisticsPerReaction(fromDate).get(reactionFk);
+    }
+
+    private long saveReaction(String reactionId) {
+        reactionRepository.save(new Reaction("system1", STATISTICS_COMPONENT, reactionId,
+                new Observation("t1", "event", "TriggerEvent", Map.of()),
+                List.of(new Observation("a1", "event", "ActionEvent", Map.of())), getStartOfDay()));
+        return jpaReactionRepository.findIdByComponentAndReactionId(STATISTICS_COMPONENT, reactionId).orElseThrow();
+    }
+
+    private static ObservedReaction count(String reactionId, ZonedDateTime start, int count, int reactionModelVersion) {
+        return new ObservedReaction(STATISTICS_COMPONENT, reactionId, new Timeframe(start, start.plusMinutes(5)),
+                count, reactionModelVersion, 0, 0, 0);
     }
 }

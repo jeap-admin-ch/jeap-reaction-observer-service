@@ -1,7 +1,9 @@
 package ch.admin.bit.jeap.reaction.observer.domain;
 
 import ch.admin.bit.jeap.reaction.observer.domain.models.Reaction;
+import ch.admin.bit.jeap.reaction.observer.domain.models.RegisteredReaction;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface ReactionRepository {
@@ -15,5 +17,15 @@ public interface ReactionRepository {
      */
     void save(Reaction reaction);
 
+    /**
+     * The identified reaction as it is stored, with the reaction model version of its last identification. The
+     * graph is not built from it but from {@link #findAllRegistered()}.
+     */
     Optional<Reaction> findByComponentAndReactionId(String component, String reactionId);
+
+    /**
+     * Every registered reaction with its trigger and its actions, whether or not it was reported lately: what the
+     * graph is built from.
+     */
+    List<RegisteredReaction> findAllRegistered();
 }

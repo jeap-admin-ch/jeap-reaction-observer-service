@@ -5,18 +5,20 @@ import ch.admin.bit.jeap.reaction.observer.domain.models.graph.HttpOperation;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Interface;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Message;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.SemanticType;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 class InterfaceNodeFactoryTest {
 
-    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
-    private final InterfaceNodeFactory factory = new InterfaceNodeFactory(new ReactionObserverMetrics(meterRegistry));
+    private final ReactionObserverMetrics metrics = mock(ReactionObserverMetrics.class);
+    private final InterfaceNodeFactory factory = new InterfaceNodeFactory(metrics);
 
     @Test
     void create_event_isAMessage() {
@@ -55,7 +57,7 @@ class InterfaceNodeFactoryTest {
     void create_httpRequest_isAnHttpOperation_splitAtTheFirstTwoSpaces() {
         assertThat(factory.create(4, "http_request", "order-service GET /api/orders/{id} with space"))
                 .isEqualTo(new HttpOperation(4, "order-service", "GET", "/api/orders/{id} with space"));
-        assertThat(unparsableInterfaces("http_request")).isZero();
+        verifyNoInteractions(metrics);
     }
 
     /**
@@ -68,15 +70,14 @@ class InterfaceNodeFactoryTest {
                 .isEqualTo(new HttpOperation(14, "//foo.bar.admin.ch", "POST", "/{*}"));
         assertThat(factory.create(15, "http_request", "//foo.bar.admin.ch:8443/foo-service GET /{*}"))
                 .isEqualTo(new HttpOperation(15, "//foo.bar.admin.ch:8443/foo-service", "GET", "/{*}"));
-        assertThat(unparsableInterfaces("http_request")).isZero();
+        verifyNoInteractions(metrics);
     }
 
     @Test
     void create_unknownType_isAGenericInterface_andNotCountedAsUnparsable() {
         assertThat(factory.create(5, "scheduled", "nightly-job"))
                 .isEqualTo(new GenericInterface(5, "scheduled", "nightly-job"));
-        assertThat(meterRegistry.find(ReactionObserverMetrics.UNPARSABLE_INTERFACES).counters())
-                .allSatisfy(counter -> assertThat(counter.count()).isZero());
+        verifyNoInteractions(metrics);
     }
 
     @ParameterizedTest
@@ -88,7 +89,7 @@ class InterfaceNodeFactoryTest {
     void create_unparsableHttpRequest_isAGenericInterface_andCounted(String fqn) {
         assertThat(factory.create(6, "http_request", fqn))
                 .isEqualTo(new GenericInterface(6, "http_request", fqn));
-        assertThat(unparsableInterfaces("http_request")).isEqualTo(1);
+        verify(metrics).unparsableInterface("http_request");
     }
 
     @ParameterizedTest
@@ -96,7 +97,19 @@ class InterfaceNodeFactoryTest {
     void create_unparsableMessage_isAGenericInterface_andCounted(String fqn) {
         assertThat(factory.create(7, "event", fqn))
                 .isEqualTo(new GenericInterface(7, "event", fqn));
-        assertThat(unparsableInterfaces("event")).isEqualTo(1);
+        verify(metrics).unparsableInterface("event");
+    }
+
+    /** The metrics have a counter for each of these types, and are never to be called with another one. */
+    @Test
+    void create_unparsable_isCountedForEveryTypeWithAParser() {
+        long id = 20;
+        for (String type : InterfaceNodeFactory.PARSED_TYPES) {
+            assertThat(factory.create(id, type, null)).isEqualTo(new GenericInterface(id, type, null));
+            verify(metrics).unparsableInterface(type);
+            id++;
+        }
+        verifyNoMoreInteractions(metrics);
     }
 
     @Test
@@ -105,17 +118,14 @@ class InterfaceNodeFactoryTest {
         factory.create(8, "http_request", "garbage");
         factory.create(9, "HTTP_REQUEST", "other-garbage");
 
-        assertThat(unparsableInterfaces("http_request")).isEqualTo(2);
+        verify(metrics).unparsableInterface("http_request");
+        verify(metrics).unparsableInterface("HTTP_REQUEST");
+        verifyNoMoreInteractions(metrics);
     }
 
     @Test
     void create_nullType_isAGenericInterface() {
         assertThat(factory.create(10, null, "something"))
                 .isEqualTo(new GenericInterface(10, null, "something"));
-    }
-
-    private double unparsableInterfaces(String type) {
-        Counter counter = meterRegistry.find(ReactionObserverMetrics.UNPARSABLE_INTERFACES).tag("type", type).counter();
-        return counter == null ? 0 : counter.count();
     }
 }

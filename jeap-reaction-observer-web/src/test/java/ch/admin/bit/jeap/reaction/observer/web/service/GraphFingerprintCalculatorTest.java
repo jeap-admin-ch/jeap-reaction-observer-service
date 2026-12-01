@@ -9,7 +9,9 @@ import ch.admin.bit.jeap.reaction.observer.web.models.graph.v2.ReactionNodeV2Dto
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -163,6 +165,28 @@ class GraphFingerprintCalculatorTest {
 
         assertThat(calculator.calculate(new GraphV2Dto(nodes, graph.edges())))
                 .isNotEqualTo(calculator.calculate(graph));
+    }
+
+    /** What the service derives for a reaction day by day moves the entity tag as well. */
+    @Test
+    void v2_aReactionWithAnotherLastDayOrAnotherModelVersion_hasAnotherFingerprint() {
+        GraphV2Dto graph = GraphV2DtoMapper.map(GraphV2TestGraph.graph());
+
+        assertThat(calculator.calculate(withReaction(graph, "R11",
+                reaction -> reaction.toBuilder().lastObserved(LocalDate.of(2026, 11, 30)).build())))
+                .isNotEqualTo(calculator.calculate(graph));
+        assertThat(calculator.calculate(withReaction(graph, "R11",
+                reaction -> reaction.toBuilder().reactionModelVersion(2).build())))
+                .isNotEqualTo(calculator.calculate(graph));
+    }
+
+    private static GraphV2Dto withReaction(GraphV2Dto graph, String id,
+                                           UnaryOperator<ReactionNodeV2Dto> change) {
+        List<NodeV2Dto> nodes = graph.nodes().stream()
+                .map(node -> node instanceof ReactionNodeV2Dto reaction && reaction.getId().equals(id)
+                        ? change.apply(reaction) : node)
+                .toList();
+        return new GraphV2Dto(nodes, graph.edges());
     }
 
     @Test

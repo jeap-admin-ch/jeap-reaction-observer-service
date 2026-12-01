@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [12.30.0] - 2026-12-02
+
+### Added
+- The API v2 shows which reaction replaced which when a component moves to a later reaction model version: a
+  `PREDECESSOR` edge leads from the reaction reported now to the one reported before, and the earlier one gets the
+  `status` `SUPERSEDED` once the new one was observed on a later day. There is nothing to configure. See
+  [Predecessors and status](docs/rest-api.md#predecessors-and-status) for the meaning and the limits.
+- New field `lastObserved` on a reaction node of the API v2.
+
+### Changed
+- `reactionModelVersion` of a reaction node of the API v2 is the reaction model version of its last observed day
+  instead of always `1`. The entity tags of the API v2 usually move once a day now. The API v1 is unchanged.
+- An event that reports a reaction model version below 1 is rejected with the permanent error
+  `INVALID_REACTION_MODEL_VERSION` instead of stored. The library does not report such a version.
+- `reaction_observer_service_unparsable_interfaces_total` counts an interface once it is in the graph (see
+  [Metrics](docs/metrics.md)).
+- Some internal Java types changed incompatibly. A service instance needs no change: the types of the modules are no API
+  for other projects (see [Modules](docs/architecture.md#modules)), which is why this still is a minor version.
+  Replaced: `ObservedReactionsAggregatedRepository.getMedianPerReaction` by `getStatisticsPerReaction`,
+  `ReactionGraphRepository` by `ReactionRepository.findAllRegistered`, and the constructors of
+  `ReactionGraphBuilderService` and of the graph node `Reaction`. `ReactionObserverMetrics` is an interface, with
+  its implementation in the new module `jeap-reaction-observer-micrometer`: a test context that starts the domain
+  or the persistence without the web module has to provide one, e.g. a mock.
+
+### Fixed
+- The graph of a system matches the name of the system as the index of the systems does, also for names that
+  differ only in a character such as `i` and the dotless `ı`.
+
+### Upgrade notes
+- A migration adds the column `observed_reactions_aggregated.reaction_model_version`.
+- Deploy this version before the components of an environment move to reaction model version 2, and not while the
+  daily aggregation runs (01:00 by default). Otherwise edges are missing until the affected days have left the
+  statistics window. See "Existing data" and "Operating the service" in
+  [Lineage and status](docs/architecture.md#lineage-and-status).
+
 ## [12.29.0] - 2026-12-02
 
 ### Dependencies

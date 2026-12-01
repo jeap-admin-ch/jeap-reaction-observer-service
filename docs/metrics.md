@@ -8,7 +8,7 @@ as Prometheus scrapes them.
 | Metric | Type | Meaning |
 |---|---|---|
 | `reaction_observer_service_unknown_reaction_counts_total` | counter | Counts of a `reactions-observed-event` that were skipped because their reaction id has not been identified. The other counts of the event are saved. |
-| `reaction_observer_service_unparsable_interfaces_total{type}` | counter | Interfaces of a known observation type (`event`, `command`, `http_request`) whose FQN could not be parsed. They are shown as generic interfaces in the internal graph and are not in the API v1. Counted once per interface and instance, not on every graph refresh. |
+| `reaction_observer_service_unparsable_interfaces_total{type}` | counter | Interfaces of a known observation type (`event`, `command`, `http_request`) whose FQN could not be parsed. They are shown as generic interfaces in the internal graph and are not in the API v1. Counted once per interface and instance, with the first refresh that has the interface in the graph, not on every graph refresh. |
 
 A rising `reaction_observer_service_unknown_reaction_counts_total` means counts arrive before the identification
 of their reaction and are lost - see [Architecture](architecture.md#observed-counts). It is expected to rise

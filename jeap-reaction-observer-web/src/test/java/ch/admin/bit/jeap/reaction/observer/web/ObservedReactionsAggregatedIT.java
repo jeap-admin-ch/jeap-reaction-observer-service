@@ -3,6 +3,7 @@ package ch.admin.bit.jeap.reaction.observer.web;
 import ch.admin.bit.jeap.reaction.observer.domain.ObservedReactionsAggregatedRepository;
 import ch.admin.bit.jeap.reaction.observer.domain.aggregation.AggregationService;
 import ch.admin.bit.jeap.reaction.observer.domain.models.Reaction;
+import ch.admin.bit.jeap.reaction.observer.domain.models.ReactionStatistics;
 import ch.admin.bit.jeap.reaction.observer.event.identified.v2.ReactionIdentifiedEvent;
 import ch.admin.bit.jeap.reaction.observer.event.observed.ReactionsObservedEvent;
 import ch.admin.bit.jeap.reaction.observer.service.test.ReactionIdentifiedV2EventBuilder;
@@ -56,8 +57,9 @@ class ObservedReactionsAggregatedIT extends IntegrationTestBase {
 
         aggregationService.aggregateData(getToday());
 
-        Map<Long, Integer> medianPerReaction = observedReactionsAggregatedRepository.getMedianPerReaction(LocalDate.now().minusDays(1L));
-        Assertions.assertFalse(medianPerReaction.isEmpty());
+        Map<Long, ReactionStatistics> statisticsPerReaction =
+                observedReactionsAggregatedRepository.getStatisticsPerReaction(LocalDate.now().minusDays(1L));
+        Assertions.assertFalse(statisticsPerReaction.isEmpty());
     }
 
     @Test

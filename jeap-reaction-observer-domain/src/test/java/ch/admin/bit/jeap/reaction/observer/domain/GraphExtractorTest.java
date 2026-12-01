@@ -247,6 +247,27 @@ class GraphExtractorTest {
                 "message " + key));
     }
 
+    /**
+     * A dotless i is equal to an i for {@code String.equalsIgnoreCase}, but not once both are lower-cased: the
+     * single form has to tell such names apart as the batched form does, or the graph of a system would hold
+     * reactions that its entry in the index of the systems and its entity tag do not cover.
+     */
+    @Test
+    void getSystemRelatedGraph_tellsApartTheNamesTheBatchedFormHasTwoKeysFor() {
+        Reaction dotted = Reaction.builder().id(902L).component("Component9").system("sistem").build();
+        Reaction dotless = Reaction.builder().id(903L).component("Component9").system("sıstem").build();
+        Graph graph = new Graph(List.of(message1, dotted, dotless), List.of(
+                Trigger.builder().source(message1).target(dotted).build(),
+                Trigger.builder().source(message1).target(dotless).build()));
+
+        Map<String, Graph> batched = extractor.getSystemRelatedGraphs(graph);
+
+        assertThat(batched.keySet()).containsExactlyInAnyOrder("sistem", "sıstem");
+        assertThat(extractor.getSystemRelatedGraph(graph, "SISTEM").nodes()).contains(dotted).doesNotContain(dotless);
+        batched.forEach((system, subgraph) -> assertSameGraph(
+                extractor.getSystemRelatedGraph(graph, system), subgraph, "system " + system));
+    }
+
     @Test
     void getSystemRelatedGraphs_keysAreLowerCased_becauseTheSingleFormIgnoresCase() {
         Reaction upperCased = Reaction.builder().id(900L).component("Component9").system("SYSTEMA").build();
@@ -305,6 +326,45 @@ class GraphExtractorTest {
             List.of(submittedTriggersCheck, checkSendsChecked, checkCallsReserve, checkStartsJob,
                     callTriggersReserve, reserveSendsReserved, startTriggersStart, startSendsSubmitted));
 
+    /**
+     * The reactions in the order of the graph, then the interfaces in the order of the edges of the graph: the
+     * same on every instance of the service, which the order of a set of the nodes would not be.
+     */
+    @Test
+    void theGraphsOfASystemAndOfAComponent_haveTheirNodesInTheOrderOfTheGraph() {
+        assertThat(extractor.getSystemRelatedGraph(mixedGraph, "shop").nodes()).containsExactly(
+                checkOrder, reserve, start, submitted, checked, reserveCredit, nightlyJob, reserved, startOrder);
+        assertThat(extractor.getSystemRelatedGraphs(mixedGraph).get("shop").nodes()).containsExactly(
+                checkOrder, reserve, start, submitted, checked, reserveCredit, nightlyJob, reserved, startOrder);
+        assertThat(extractor.getComponentRelatedGraph(mixedGraph, "order-service").nodes()).containsExactly(
+                checkOrder, start, submitted, checked, reserveCredit, nightlyJob, startOrder);
+        assertThat(extractor.getComponentRelatedGraphs(mixedGraph).get("order-service").nodes()).containsExactly(
+                checkOrder, start, submitted, checked, reserveCredit, nightlyJob, startOrder);
+    }
+
+    /** The message, the reactions it triggers and those that send it, then the other messages of these reactions. */
+    @Test
+    void theGraphOfAMessage_hasItsNodesInTheOrderTheyAreFoundIn() {
+        Message paid = new Message(31, "OrderPaid", null, SemanticType.EVENT);
+        Message shipped = new Message(32, "OrderShipped", null, SemanticType.EVENT);
+        Message billed = new Message(33, "OrderBilled", null, SemanticType.EVENT);
+        Message archived = new Message(34, "OrderArchived", null, SemanticType.COMMAND);
+        Reaction ship = Reaction.builder().id(41L).component("shipping").system("shop").build();
+        Reaction bill = Reaction.builder().id(42L).component("billing").system("shop").build();
+        Reaction pay = Reaction.builder().id(43L).component("payment").system("shop").build();
+        Graph graph = new Graph(
+                List.of(archived, billed, shipped, paid, pay, bill, ship),
+                List.of(Trigger.builder().source(paid).target(ship).build(),
+                        Action.builder().source(ship).target(shipped).build(),
+                        Action.builder().source(ship).target(archived).build(),
+                        Trigger.builder().source(paid).target(bill).build(),
+                        Action.builder().source(bill).target(billed).build(),
+                        Action.builder().source(pay).target(paid).build()));
+
+        assertThat(extractor.getMessageRelatedGraph(graph, "OrderPaid", null).nodes()).containsExactly(
+                paid, ship, bill, pay, shipped, archived, billed);
+    }
+
     @Test
     void getInterfaceRelatedGraph_ofAnHttpOperation_hasEveryReactionOfItWhole_andNoneOfItsNeighbours() {
         Graph graph = extractor.getInterfaceRelatedGraph(mixedGraph, reserveCredit.id());
@@ -355,7 +415,6 @@ class GraphExtractorTest {
         assertSameGraph(extractor.getMessageRelatedGraph(fullGraph, "TypeB", "v1"), byInterface.get(2L), "TypeB");
     }
 
-    /** Nodes and edges as sets: both forms build them from sets, so the order is not part of the answer. */
     @Test
     void everySubgraph_keepsItsEdgesWiredToItsNodes() {
         // The extractor matches an edge to its node by value, so a node rebuilt with one field changed - a
@@ -379,6 +438,136 @@ class GraphExtractorTest {
         assertThat(extractor.getSystemRelatedGraph(graph, "SystemC").edges()).hasSize(1);
     }
 
+    // An upgraded component: its reactions as model version 1 reported them, and as model version 2 does
+    //   [orderSubmitted] --> (earlier) --> [orderConfirmed]
+    //   [orderSubmitted] --> (later)   --> [orderConfirmed], [paymentCall]         later --predecessor--> earlier
+    //   (sendsA1) --> [a1]      (sendsA2) --> [a2]
+    //   [restRequest] --> (restTriggered) --> [a1], [a2]      restTriggered --predecessor--> sendsA1, sendsA2
+    // and a predecessor stored with another system than its successor:
+    //   [restRequest] --> (laterOfBilling) --> [a3]           laterOfBilling --predecessor--> sendsA3OfArchive
+    private final Message orderSubmitted = new Message(21, "OrderSubmitted", null, SemanticType.EVENT);
+    private final Message orderConfirmed = new Message(22, "OrderConfirmed", null, SemanticType.EVENT);
+    private final HttpOperation paymentCall = new HttpOperation(23, "payment-service", "POST", "/api/payments");
+    private final Message a1 = new Message(24, "A1", null, SemanticType.EVENT);
+    private final Message a2 = new Message(25, "A2", null, SemanticType.EVENT);
+    private final Message a3 = new Message(26, "A3", null, SemanticType.EVENT);
+    private final HttpOperation restRequest = new HttpOperation(27, "order-service", "POST", "/api/orders");
+    private final Reaction earlier = upgradedReaction(21, "order-service", "shop").status(ReactionStatus.SUPERSEDED)
+            .build();
+    private final Reaction later = upgradedReaction(22, "order-service", "shop").build();
+    private final Reaction sendsA1 = upgradedReaction(23, "order-service", "shop").build();
+    private final Reaction sendsA2 = upgradedReaction(24, "order-service", "shop").build();
+    private final Reaction restTriggered = upgradedReaction(25, "order-service", "shop").build();
+    private final Reaction sendsA3OfArchive = upgradedReaction(26, "billing-service", "archive").build();
+    private final Reaction laterOfBilling = upgradedReaction(27, "billing-service", "billing").build();
+    private final Predecessor laterToEarlier = new Predecessor(later, earlier);
+    private final Predecessor restTriggeredToSendsA1 = new Predecessor(restTriggered, sendsA1);
+    private final Predecessor restTriggeredToSendsA2 = new Predecessor(restTriggered, sendsA2);
+    private final Predecessor acrossSystems = new Predecessor(laterOfBilling, sendsA3OfArchive);
+    private final Graph upgradedGraph = new Graph(
+            List.of(orderSubmitted, orderConfirmed, paymentCall, a1, a2, a3, restRequest, earlier, later, sendsA1,
+                    sendsA2, restTriggered, sendsA3OfArchive, laterOfBilling),
+            List.of(new Trigger(orderSubmitted, earlier, null), new Action(earlier, orderConfirmed),
+                    new Trigger(orderSubmitted, later, null), new Action(later, orderConfirmed),
+                    new Action(later, paymentCall),
+                    new Action(sendsA1, a1), new Action(sendsA2, a2),
+                    new Trigger(restRequest, restTriggered, null), new Action(restTriggered, a1),
+                    new Action(restTriggered, a2),
+                    new Action(sendsA3OfArchive, a3),
+                    new Trigger(restRequest, laterOfBilling, null), new Action(laterOfBilling, a3),
+                    laterToEarlier, restTriggeredToSendsA1, restTriggeredToSendsA2, acrossSystems));
+
+    private static Reaction.ReactionBuilder upgradedReaction(long id, String component, String system) {
+        return Reaction.builder().id(id).component(component).system(system);
+    }
+
+    @Test
+    void getComponentRelatedGraph_hasEveryEdgeBetweenTheReactionsOfTheComponent() {
+        Graph graph = extractor.getComponentRelatedGraph(upgradedGraph, "order-service");
+
+        assertThat(reactionsOf(graph)).containsExactlyInAnyOrder(earlier, later, sendsA1, sendsA2, restTriggered);
+        assertThat(predecessorsOf(graph)).containsExactlyInAnyOrder(
+                laterToEarlier, restTriggeredToSendsA1, restTriggeredToSendsA2);
+        assertEdgesAreWiredToNodes(graph);
+    }
+
+    @Test
+    void getSystemRelatedGraph_hasTheEdgesBetweenItsReactions_andNoneToAReactionOfAnotherSystem() {
+        assertThat(predecessorsOf(extractor.getSystemRelatedGraph(upgradedGraph, "shop"))).containsExactlyInAnyOrder(
+                laterToEarlier, restTriggeredToSendsA1, restTriggeredToSendsA2);
+
+        // The view does not pull in the reaction at the other end, so the edge is in neither of the two views
+        Graph billing = extractor.getSystemRelatedGraph(upgradedGraph, "billing");
+        assertThat(reactionsOf(billing)).containsExactly(laterOfBilling);
+        assertThat(predecessorsOf(billing)).isEmpty();
+        Graph archive = extractor.getSystemRelatedGraph(upgradedGraph, "archive");
+        assertThat(reactionsOf(archive)).containsExactly(sendsA3OfArchive);
+        assertThat(predecessorsOf(archive)).isEmpty();
+    }
+
+    @Test
+    void getInterfaceRelatedGraph_ofAnInterfaceBothReactionsHave_hasBothAndTheEdgeBetweenThem() {
+        for (Message sharedInterface : List.of(orderSubmitted, orderConfirmed)) {
+            Graph graph = extractor.getInterfaceRelatedGraph(upgradedGraph, sharedInterface.id());
+
+            assertThat(reactionsOf(graph)).containsExactlyInAnyOrder(earlier, later);
+            assertThat(predecessorsOf(graph)).containsExactly(laterToEarlier);
+            assertEdgesAreWiredToNodes(graph);
+        }
+    }
+
+    @Test
+    void getInterfaceRelatedGraph_ofAnInterfaceOnlyTheSuccessorHas_hasTheSuccessorAlone_withoutTheEdge() {
+        Graph ofTheHttpAction = extractor.getInterfaceRelatedGraph(upgradedGraph, paymentCall.id());
+        assertThat(reactionsOf(ofTheHttpAction)).containsExactly(later);
+        assertThat(predecessorsOf(ofTheHttpAction)).isEmpty();
+
+        Graph ofTheHttpTrigger = extractor.getInterfaceRelatedGraph(upgradedGraph, restRequest.id());
+        assertThat(reactionsOf(ofTheHttpTrigger)).containsExactlyInAnyOrder(restTriggered, laterOfBilling);
+        assertThat(predecessorsOf(ofTheHttpTrigger)).isEmpty();
+    }
+
+    @Test
+    void getInterfaceRelatedGraph_ofAnActionOfASuccessorWithSeveralPredecessors_hasTheEdgeToItsOwnPredecessorOnly() {
+        Graph ofA1 = extractor.getInterfaceRelatedGraph(upgradedGraph, a1.id());
+        assertThat(reactionsOf(ofA1)).containsExactlyInAnyOrder(sendsA1, restTriggered);
+        assertThat(predecessorsOf(ofA1)).containsExactly(restTriggeredToSendsA1);
+
+        Graph ofA2 = extractor.getInterfaceRelatedGraph(upgradedGraph, a2.id());
+        assertThat(reactionsOf(ofA2)).containsExactlyInAnyOrder(sendsA2, restTriggered);
+        assertThat(predecessorsOf(ofA2)).containsExactly(restTriggeredToSendsA2);
+    }
+
+    @Test
+    void theSubgraphsOfEveryKindInOnePass_answerWhatTheSingleFormsAnswer_alsoWithEdgesBetweenReactions() {
+        Map<String, Graph> bySystem = extractor.getSystemRelatedGraphs(upgradedGraph);
+        assertThat(bySystem).containsOnlyKeys("shop", "billing", "archive");
+        bySystem.forEach((system, subgraph) -> assertSameGraph(
+                extractor.getSystemRelatedGraph(upgradedGraph, system), subgraph, "system " + system));
+
+        Map<String, Graph> byComponent = extractor.getComponentRelatedGraphs(upgradedGraph);
+        assertThat(byComponent).containsOnlyKeys("order-service", "billing-service");
+        byComponent.forEach((component, subgraph) -> assertSameGraph(
+                extractor.getComponentRelatedGraph(upgradedGraph, component), subgraph, "component " + component));
+        // Within a component, an edge does not depend on the system of its reactions
+        assertThat(predecessorsOf(byComponent.get("billing-service"))).containsExactly(acrossSystems);
+
+        Map<Long, Graph> byInterface = extractor.getInterfaceRelatedGraphs(upgradedGraph);
+        assertThat(byInterface).containsOnlyKeys(21L, 22L, 23L, 24L, 25L, 26L, 27L);
+        byInterface.forEach((id, subgraph) -> {
+            assertSameGraph(extractor.getInterfaceRelatedGraph(upgradedGraph, id), subgraph, "interface " + id);
+            assertEdgesAreWiredToNodes(subgraph);
+        });
+    }
+
+    private static List<Reaction> reactionsOf(Graph graph) {
+        return graph.nodes().stream().filter(Reaction.class::isInstance).map(Reaction.class::cast).toList();
+    }
+
+    private static List<Predecessor> predecessorsOf(Graph graph) {
+        return graph.edges().stream().filter(Predecessor.class::isInstance).map(Predecessor.class::cast).toList();
+    }
+
     private static void assertEdgesAreWiredToNodes(Graph graph) {
         Set<Node> nodes = Set.copyOf(graph.nodes());
         assertThat(graph.edges()).allSatisfy(edge -> {
@@ -386,10 +575,13 @@ class GraphExtractorTest {
                 assertThat(nodes).contains(triggerEdge.source(), triggerEdge.target());
             } else if (edge instanceof Action actionEdge) {
                 assertThat(nodes).contains(actionEdge.source(), actionEdge.target());
+            } else if (edge instanceof Predecessor predecessorEdge) {
+                assertThat(nodes).contains(predecessorEdge.source(), predecessorEdge.target());
             }
         });
     }
 
+    /** Nodes and edges as sets: the order of a subgraph has tests of its own. */
     private static void assertSameGraph(Graph expected, Graph actual, String what) {
         assertThat(Set.copyOf(actual.nodes()))
                 .describedAs("nodes of " + what)

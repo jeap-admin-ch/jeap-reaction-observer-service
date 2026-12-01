@@ -14,10 +14,19 @@ import java.util.stream.Stream;
 @Slf4j
 public class GraphExtractor {
 
+    /**
+     * The subgraph of the system with the given name, whatever the case it is spelled in. Two names are the same
+     * system exactly where {@link #getSystemRelatedGraphs} has one key for them.
+     */
     public Graph getSystemRelatedGraph(Graph graph, String systemName) {
+        String systemKey = systemKeyOf(systemName);
         return getFilteredGraph(graph, reaction ->
-                reaction.system() != null && reaction.system().equalsIgnoreCase(systemName)
-        );
+                systemKey != null && systemKey.equals(systemKeyOf(reaction.system())));
+    }
+
+    /** What two spellings of the name of one system have in common, or null for no system. */
+    private static String systemKeyOf(String systemName) {
+        return systemName == null ? null : systemName.toLowerCase(Locale.ROOT);
     }
 
     public Graph getComponentRelatedGraph(Graph graph, String componentName) {
@@ -58,13 +67,13 @@ public class GraphExtractor {
                         outgoingTriggers.stream().map(Trigger::target),
                         incomingActions.stream().map(Action::source)
                 )
-                .collect(Collectors.toSet());
+                .collect(Collectors.toCollection(LinkedHashSet::new));
 
         // Collect adjacent messages connected to those reactions
         Set<Node> adjacentMessages = getAdjacentMessagesForReactions(graph, relatedReactions);
 
-        // Combine all relevant nodes
-        Set<Node> relevantNodes = new HashSet<>();
+        // Combine all relevant nodes, in the order they were found in (see getFilteredGraph)
+        Set<Node> relevantNodes = new LinkedHashSet<>();
         relevantNodes.add(message);
         relevantNodes.addAll(relatedReactions);
         relevantNodes.addAll(adjacentMessages);
@@ -107,7 +116,7 @@ public class GraphExtractor {
 
                     return Stream.concat(triggerSources, actionTargets);
                 })
-                .collect(Collectors.toSet());
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /**
@@ -122,9 +131,7 @@ public class GraphExtractor {
      * spellings of one system are one subgraph there and have to be one entry here.
      */
     public Map<String, Graph> getSystemRelatedGraphs(Graph graph) {
-        return getFilteredGraphs(graph, reaction -> reaction.system() == null
-                ? null
-                : reaction.system().toLowerCase(Locale.ROOT));
+        return getFilteredGraphs(graph, reaction -> systemKeyOf(reaction.system()));
     }
 
     /**
@@ -215,6 +222,10 @@ public class GraphExtractor {
                 relevantNodes.add(action.target());
                 relevantEdges.add(action);
             }
+            // Never pulls a reaction in: an edge between two reactions is part of a view only if both are
+            index.predecessorsBySource().getOrDefault(reaction, List.of()).stream()
+                    .filter(predecessor -> relatedReactions.contains(predecessor.target()))
+                    .forEach(relevantEdges::add);
         }
         return new Graph(List.copyOf(relevantNodes), List.copyOf(relevantEdges));
     }
@@ -223,10 +234,12 @@ public class GraphExtractor {
     private record EdgeIndex(Map<Interface, List<Trigger>> triggersBySource,
                              Map<Reaction, List<Trigger>> triggersByTarget,
                              Map<Interface, List<Action>> actionsByTarget,
-                             Map<Reaction, List<Action>> actionsBySource) {
+                             Map<Reaction, List<Action>> actionsBySource,
+                             Map<Reaction, List<Predecessor>> predecessorsBySource) {
 
         static EdgeIndex of(Graph graph) {
-            EdgeIndex index = new EdgeIndex(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+            EdgeIndex index = new EdgeIndex(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(),
+                    new HashMap<>());
             for (Edge edge : graph.edges()) {
                 if (edge instanceof Trigger trigger) {
                     index.triggersBySource.computeIfAbsent(trigger.source(), key -> new ArrayList<>()).add(trigger);
@@ -234,6 +247,9 @@ public class GraphExtractor {
                 } else if (edge instanceof Action action) {
                     index.actionsByTarget.computeIfAbsent(action.target(), key -> new ArrayList<>()).add(action);
                     index.actionsBySource.computeIfAbsent(action.source(), key -> new ArrayList<>()).add(action);
+                } else if (edge instanceof Predecessor predecessor) {
+                    index.predecessorsBySource.computeIfAbsent(predecessor.source(), key -> new ArrayList<>())
+                            .add(predecessor);
                 }
             }
             return index;
@@ -261,25 +277,37 @@ public class GraphExtractor {
                 reactions.forEach(reaction ->
                         keysByReaction.computeIfAbsent(reaction, r -> new ArrayList<>()).add(key)));
         for (Edge edge : graph.edges()) {
-            Reaction reaction = reactionOf(edge);
-            if (reaction == null) {
-                continue;
-            }
-            keysByReaction.getOrDefault(reaction, List.of())
+            keysOf(edge, keysByReaction)
                     .forEach(key -> edgesByKey.computeIfAbsent(key, k -> new ArrayList<>()).add(edge));
         }
 
         Map<String, Graph> graphs = new LinkedHashMap<>();
         reactionsByKey.forEach((key, reactions) -> {
             List<Edge> edges = edgesByKey.getOrDefault(key, List.of());
-            Set<Node> nodes = new HashSet<>(reactions);
-            edges.forEach(edge -> nodes.add(messageOf(edge)));
+            // In the same order as getFilteredGraph
+            Set<Node> nodes = new LinkedHashSet<>(reactions);
+            edges.forEach(edge -> interfaceOf(edge).ifPresent(nodes::add));
             graphs.put(key, new Graph(List.copyOf(nodes), List.copyOf(edges)));
         });
         return graphs;
     }
 
-    /** The reaction an edge belongs to: a trigger's target, an action's source. */
+    /**
+     * The keys of the subgraphs an edge is part of: those of its reaction, and for an edge between two reactions
+     * those both of them have - such an edge is part of a view only if both its reactions are.
+     */
+    private static List<String> keysOf(Edge edge, Map<Reaction, List<String>> keysByReaction) {
+        if (edge instanceof Predecessor predecessor) {
+            List<String> keysOfTarget = keysByReaction.getOrDefault(predecessor.target(), List.of());
+            return keysByReaction.getOrDefault(predecessor.source(), List.of()).stream()
+                    .filter(keysOfTarget::contains)
+                    .toList();
+        }
+        Reaction reaction = reactionOf(edge);
+        return reaction == null ? List.of() : keysByReaction.getOrDefault(reaction, List.of());
+    }
+
+    /** The reaction a trigger or an action belongs to: a trigger's target, an action's source. */
     private static Reaction reactionOf(Edge edge) {
         if (edge instanceof Trigger trigger) {
             return trigger.target();
@@ -290,9 +318,15 @@ public class GraphExtractor {
         return null;
     }
 
-    /** The message at the other end of an edge from its reaction. */
-    private static Node messageOf(Edge edge) {
-        return edge instanceof Trigger trigger ? trigger.source() : ((Action) edge).target();
+    /** The interface at the other end of a trigger or an action from its reaction; an edge of another kind has none. */
+    private static Optional<Interface> interfaceOf(Edge edge) {
+        if (edge instanceof Trigger trigger) {
+            return Optional.of(trigger.source());
+        }
+        if (edge instanceof Action action) {
+            return Optional.of(action.target());
+        }
+        return Optional.empty();
     }
 
     /** A message node's identity in {@link #getMessageRelatedGraphs}: its type and its variant, which may be null. */
@@ -311,33 +345,27 @@ public class GraphExtractor {
             return new Graph(List.of(), List.of());
         }
 
-        // Collect all Trigger and Action edges related to those Reactions
+        // Collect all Trigger and Action edges related to those Reactions, and the edges between two of them:
+        // an edge between two reactions is part of a view only if both its reactions are
+        Set<Reaction> relevant = new HashSet<>(relevantReactions);
         List<Edge> relevantEdges = graph.edges().stream()
                 .filter(edge -> {
                     if (edge instanceof Trigger trigger) {
-                        return relevantReactions.contains(trigger.target());
+                        return relevant.contains(trigger.target());
                     } else if (edge instanceof Action action) {
-                        return relevantReactions.contains(action.source());
+                        return relevant.contains(action.source());
+                    } else if (edge instanceof Predecessor predecessor) {
+                        return relevant.contains(predecessor.source()) && relevant.contains(predecessor.target());
                     }
                     return false;
                 })
                 .toList();
 
-        // Extract all Interface nodes connected via those edges
-        Set<Node> relevantMessages = relevantEdges.stream()
-                .flatMap(edge -> {
-                    if (edge instanceof Trigger trigger) {
-                        return Stream.of(trigger.source());
-                    } else if (edge instanceof Action action) {
-                        return Stream.of(action.target());
-                    }
-                    return Stream.empty();
-                })
-                .collect(Collectors.toSet());
-
-        // Combine Reactions and Messages into the final node set
-        Set<Node> relevantNodes = new HashSet<>(relevantReactions);
-        relevantNodes.addAll(relevantMessages);
+        // The reactions, and then the interfaces connected via those edges, each in the order of the graph. The set
+        // keeps that order: the hash of a node depends on the start of the JVM, so a HashSet would hand the nodes
+        // of the same subgraph out in another order on each instance of the service.
+        Set<Node> relevantNodes = new LinkedHashSet<>(relevantReactions);
+        relevantEdges.forEach(edge -> interfaceOf(edge).ifPresent(relevantNodes::add));
 
         // Return the filtered subgraph
         return new Graph(List.copyOf(relevantNodes), relevantEdges);

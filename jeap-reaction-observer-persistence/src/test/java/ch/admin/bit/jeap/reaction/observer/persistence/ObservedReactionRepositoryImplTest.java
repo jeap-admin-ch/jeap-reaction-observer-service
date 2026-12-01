@@ -6,15 +6,12 @@ import ch.admin.bit.jeap.reaction.observer.domain.models.ObservedReaction;
 import ch.admin.bit.jeap.reaction.observer.domain.models.Reaction;
 import ch.admin.bit.jeap.reaction.observer.domain.models.Timeframe;
 import lombok.extern.slf4j.Slf4j;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -22,22 +19,13 @@ import java.util.Map;
 import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ContextConfiguration(classes = {PersistenceAutoConfiguration.class,
-        ObservedReactionRepositoryImplTest.MeterRegistryConfiguration.class})
+@ContextConfiguration(classes = PersistenceAutoConfiguration.class)
 @Slf4j
 class ObservedReactionRepositoryImplTest extends PostgresTestContainerBase {
-
-    /** A registry to read the metrics from, which the application context of the service would provide. */
-    @TestConfiguration
-    static class MeterRegistryConfiguration {
-        @Bean
-        MeterRegistry meterRegistry() {
-            return new SimpleMeterRegistry();
-        }
-    }
 
     @Autowired
     private ObservedReactionRepository observedReactionRepository;
@@ -48,8 +36,8 @@ class ObservedReactionRepositoryImplTest extends PostgresTestContainerBase {
     @Autowired
     private ReactionRepository reactionRepository;
 
-    @Autowired
-    private MeterRegistry meterRegistry;
+    @MockitoBean
+    private ReactionObserverMetrics metrics;
 
     @Test
     void saveAll_storesTheReactionModelVersionAndTheUnidentifiedActions() {
@@ -115,7 +103,6 @@ class ObservedReactionRepositoryImplTest extends PostgresTestContainerBase {
         Timeframe timeframe = new Timeframe(ZonedDateTime.now(), ZonedDateTime.now().plusMinutes(5));
         ObservedReaction known = new ObservedReaction(component, "knownReaction", timeframe, 3);
         ObservedReaction unknown = new ObservedReaction(component, "unknownReaction", timeframe, 4);
-        double skippedBefore = unknownReactionCounts();
 
         // when: the counts of the known and of an unknown reaction are saved together
         observedReactionRepository.saveAll("idempotenceWithUnknown", List.of(known, unknown));
@@ -126,23 +113,18 @@ class ObservedReactionRepositoryImplTest extends PostgresTestContainerBase {
                 .map(entity -> entity.toDomainObject(reaction))
                 .toList();
         assertThat(found).containsExactly(known);
-        assertThat(unknownReactionCounts()).isEqualTo(skippedBefore + 1);
+        verify(metrics).unknownReactionCountsSkipped(1);
     }
 
     @Test
     void saveAll_whenNoReactionIsKnown_thenNothingIsSavedAndNothingThrown() {
         Timeframe timeframe = new Timeframe(ZonedDateTime.now(), ZonedDateTime.now().plusMinutes(5));
-        double skippedBefore = unknownReactionCounts();
 
         observedReactionRepository.saveAll("idempotenceOnlyUnknown", List.of(
                 new ObservedReaction("componentX", "unknown1", timeframe, 1),
                 new ObservedReaction("componentX", "unknown2", timeframe, 2)));
 
         assertThat(jpaObservedReactionRepository.existsByIdempotenceId("idempotenceOnlyUnknown")).isFalse();
-        assertThat(unknownReactionCounts()).isEqualTo(skippedBefore + 2);
-    }
-
-    private double unknownReactionCounts() {
-        return meterRegistry.get("reaction_observer_service_unknown_reaction_counts").counter().count();
+        verify(metrics).unknownReactionCountsSkipped(2);
     }
 }

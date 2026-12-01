@@ -8,7 +8,9 @@ import ch.admin.bit.jeap.reaction.observer.domain.models.graph.HttpOperation;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Node;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Graph;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Message;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Predecessor;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Reaction;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.ReactionStatus;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.SemanticType;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Trigger;
 import ch.admin.bit.jeap.reaction.observer.web.api.EtagSupport;
@@ -19,6 +21,11 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.ArrayList;
 import java.util.List;
 
+import static ch.admin.bit.jeap.reaction.observer.web.UpgradedComponentTestGraph.CONFIRMED;
+import static ch.admin.bit.jeap.reaction.observer.web.UpgradedComponentTestGraph.EARLIER;
+import static ch.admin.bit.jeap.reaction.observer.web.UpgradedComponentTestGraph.LATER;
+import static ch.admin.bit.jeap.reaction.observer.web.UpgradedComponentTestGraph.PAYMENT_CALL;
+import static ch.admin.bit.jeap.reaction.observer.web.UpgradedComponentTestGraph.SUBMITTED;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GraphSnapshotFactoryTest {
@@ -286,6 +293,94 @@ class GraphSnapshotFactoryTest {
         assertThat(after.v2().fingerprintOfSystem("stock")).isNotBlank();
         // And what did not change keeps its fingerprint
         assertThat(after.v2().fingerprintOfSystem("orders")).isEqualTo(before.v2().fingerprintOfSystem("orders"));
+    }
+
+    // --- What the service derives for a reaction is part of the v2 only ----------------------------------------
+
+    @Test
+    void of_anEdgeBetweenReactions_movesEveryTagOfTheV2ThatHasBothReactions_andNoneOfTheV1() {
+        GraphSnapshot before = factory.of(UpgradedComponentTestGraph.graph(EARLIER, LATER, false));
+        GraphSnapshot after = factory.of(UpgradedComponentTestGraph.graph(EARLIER, LATER, true));
+
+        assertTheV2OfBothReactionsChanged(before, after);
+        // The view of the HTTP call has the successor only, and with it no edge
+        assertThat(after.v2().fingerprintOfInterface(PAYMENT_CALL.id()))
+                .isEqualTo(before.v2().fingerprintOfInterface(PAYMENT_CALL.id()));
+        assertTheV1IsUnchanged(before, after);
+    }
+
+    @Test
+    void of_aReactionWithAnotherStatus_movesEveryTagOfTheV2ThatHasTheReaction_andNoneOfTheV1() {
+        Reaction stillActive = UpgradedComponentTestGraph.earlier().status(ReactionStatus.ACTIVE).build();
+        GraphSnapshot before = factory.of(UpgradedComponentTestGraph.graph(stillActive, LATER, true));
+        GraphSnapshot after = factory.of(UpgradedComponentTestGraph.graph(EARLIER, LATER, true));
+
+        assertTheV2OfBothReactionsChanged(before, after);
+        assertThat(after.v2().fingerprintOfInterface(PAYMENT_CALL.id()))
+                .isEqualTo(before.v2().fingerprintOfInterface(PAYMENT_CALL.id()));
+        assertTheV1IsUnchanged(before, after);
+    }
+
+    @Test
+    void of_aReactionObservedOnALaterDay_movesEveryTagOfTheV2ThatHasTheReaction_andNoneOfTheV1() {
+        Reaction observedAgain = UpgradedComponentTestGraph.later().lastObserved(LATER.lastObserved().plusDays(1)).build();
+        GraphSnapshot before = factory.of(UpgradedComponentTestGraph.graph(EARLIER, LATER, true));
+        GraphSnapshot after = factory.of(UpgradedComponentTestGraph.graph(EARLIER, observedAgain, true));
+
+        assertTheV2OfBothReactionsChanged(before, after);
+        assertThat(after.v2().fingerprintOfInterface(PAYMENT_CALL.id()))
+                .isNotEqualTo(before.v2().fingerprintOfInterface(PAYMENT_CALL.id()));
+        assertTheV1IsUnchanged(before, after);
+    }
+
+    @Test
+    void of_aReactionWithAnotherModelVersion_movesEveryTagOfTheV2ThatHasTheReaction_andNoneOfTheV1() {
+        Reaction countedByVersion2 = UpgradedComponentTestGraph.earlier().reactionModelVersion(2).build();
+        GraphSnapshot before = factory.of(UpgradedComponentTestGraph.graph(EARLIER, LATER, true));
+        GraphSnapshot after = factory.of(UpgradedComponentTestGraph.graph(countedByVersion2, LATER, true));
+
+        assertTheV2OfBothReactionsChanged(before, after);
+        assertThat(after.v2().fingerprintOfInterface(PAYMENT_CALL.id()))
+                .isEqualTo(before.v2().fingerprintOfInterface(PAYMENT_CALL.id()));
+        assertTheV1IsUnchanged(before, after);
+    }
+
+    @Test
+    void of_theSameGraphAgain_hasTheSameTags() {
+        GraphSnapshot first = factory.of(UpgradedComponentTestGraph.graph());
+        GraphSnapshot second = factory.of(UpgradedComponentTestGraph.graph());
+
+        assertThat(second.v2()).isEqualTo(first.v2());
+        assertTheV1IsUnchanged(first, second);
+    }
+
+    /** The whole graph, the system, the component and the interfaces both reactions have, with their indexes. */
+    private static void assertTheV2OfBothReactionsChanged(GraphSnapshot before, GraphSnapshot after) {
+        assertThat(after.v2().graphFingerprint()).isNotEqualTo(before.v2().graphFingerprint());
+        assertThat(after.v2().fingerprintOfSystem("shop")).isNotEqualTo(before.v2().fingerprintOfSystem("shop"));
+        assertThat(after.v2().fingerprintOfComponent("order-service"))
+                .isNotEqualTo(before.v2().fingerprintOfComponent("order-service"));
+        assertThat(after.v2().fingerprintOfInterface(SUBMITTED.id()))
+                .isNotEqualTo(before.v2().fingerprintOfInterface(SUBMITTED.id()));
+        assertThat(after.v2().fingerprintOfInterface(CONFIRMED.id()))
+                .isNotEqualTo(before.v2().fingerprintOfInterface(CONFIRMED.id()));
+        // An entry of an index carries the tag of its graph, so the indexes move with them
+        assertThat(after.v2().systemIndex()).isNotEqualTo(before.v2().systemIndex());
+        assertThat(after.v2().componentIndex()).isNotEqualTo(before.v2().componentIndex());
+        assertThat(after.v2().interfaceIndex()).isNotEqualTo(before.v2().interfaceIndex());
+        assertThat(after.v2().interfaceIndex("event")).isNotEqualTo(before.v2().interfaceIndex("event"));
+    }
+
+    /** The v1 neither has the edges between reactions nor what the service derives for a reaction. */
+    private static void assertTheV1IsUnchanged(GraphSnapshot before, GraphSnapshot after) {
+        assertThat(after.graph().edges()).noneMatch(Predecessor.class::isInstance);
+        assertThat(after.graphFingerprint()).isEqualTo(before.graphFingerprint());
+        assertThat(after.systems()).isEqualTo(before.systems());
+        assertThat(after.components()).isEqualTo(before.components());
+        assertThat(after.messageTypes()).isEqualTo(before.messageTypes());
+        assertThat(after.systemIndex()).isEqualTo(before.systemIndex());
+        assertThat(after.componentIndex()).isEqualTo(before.componentIndex());
+        assertThat(after.messageIndex()).isEqualTo(before.messageIndex());
     }
 
     @Test

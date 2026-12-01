@@ -1,8 +1,9 @@
 package ch.admin.bit.jeap.reaction.observer.kafka;
 
 import ch.admin.bit.jeap.messaging.annotations.JeapMessageConsumerContract;
+import ch.admin.bit.jeap.messaging.avro.errorevent.MessageHandlerExceptionInformation.Temporality;
 import ch.admin.bit.jeap.messaging.kafka.test.KafkaIntegrationTestBase;
-import ch.admin.bit.jeap.reaction.observer.domain.ReactionGraphRepository;
+import ch.admin.bit.jeap.reaction.observer.domain.ReactionObserverMetrics;
 import ch.admin.bit.jeap.reaction.observer.domain.models.ObservedReaction;
 import ch.admin.bit.jeap.reaction.observer.domain.ObservedReactionRepository;
 import ch.admin.bit.jeap.reaction.observer.domain.ObservedReactionsAggregatedRepository;
@@ -14,9 +15,13 @@ import ch.admin.bit.jeap.reaction.observer.service.test.model.TestUnidentifiedAc
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Duration;
@@ -25,8 +30,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @JeapMessageConsumerContract(value = ReactionsObservedEvent.TypeRef.class,
         appName = "test", topic = "reactions-observed")
@@ -43,8 +52,37 @@ class ReactionsObservedEventListenerTest extends KafkaIntegrationTestBase {
     private ObservedReactionsAggregatedRepository observedReactionsAggregatedRepository;
 
     @MockitoBean
-    private ReactionGraphRepository reactionGraphRepository;
+    private ReactionObserverMetrics reactionObserverMetrics;
 
+    @Autowired
+    private ReactionsObservedEventListener listener;
+
+    /**
+     * The listener is called directly: what becomes of its exception is up to the error handling of jEAP messaging.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void onReactionsObservedEvent_withAReactionModelVersionBelowTheFirstOne_isRejectedAsPermanentError(
+            int reactionModelVersion) {
+        Instant now = Instant.now();
+        ReactionsObservedEvent event = new ReactionsObservedEventBuilder("emitter", "system")
+                .serviceInstanceIdentifier(UUID.randomUUID())
+                .countByReactionId(Map.of("r1", 10))
+                .reactionModelVersion(reactionModelVersion)
+                .timeframe(now.minusSeconds(300), now)
+                .build();
+        Acknowledgment acknowledgment = mock(Acknowledgment.class);
+
+        assertThatThrownBy(() -> listener.onReactionsObservedEvent(event, acknowledgment))
+                .isInstanceOfSatisfying(InvalidReactionModelVersionException.class, rejection -> assertThat(rejection)
+                        .returns(Temporality.PERMANENT, InvalidReactionModelVersionException::getTemporality)
+                        .returns("INVALID_REACTION_MODEL_VERSION", InvalidReactionModelVersionException::getErrorCode)
+                        .hasMessage("Reaction model version %d in the ReactionsObservedEvent %s of emitter"
+                                .formatted(reactionModelVersion, event.getIdentity().getId())));
+
+        // No count is stored, and the event is left to the error handling to acknowledge
+        verifyNoInteractions(observedReactionRepository, acknowledgment);
+    }
 
     @Test
     void onReactionsObservedEvent_takesTheReactionModelVersionAndTheUnidentifiedActionsFromTheEvent() {

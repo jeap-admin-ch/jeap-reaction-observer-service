@@ -45,8 +45,12 @@ Notable verified behaviours from tests include:
   (`//<host>[/<context>] <METHOD> /{*}`) is an HTTP operation with where the call went as provider, the graph of
   an HTTP operation is fetched with the path from the index of interfaces, and the OpenAPI document of the v2
   describes the kinds of node and what a node of an unknown kind is read as (`ReactionGraphV2IT`)
-- the reaction model version and the unidentified actions of the events are stored, and events without them count as
-  reaction model version 1 without unidentified actions (`ReactionModelVersionIT`)
+- an event with a reaction model version below 1 is rejected as a permanent error and not stored
+  (`ReactionIdentifiedEventListenerTest`, `ReactionsObservedEventListenerTest`)
+- the reaction model version and the unidentified actions of the events are stored, and an event built without
+  them is stored with reaction model version 1 and without unidentified actions (`ReactionModelVersionIT`). These
+  are the defaults of the event schemas, which give an event that predates the fields the same values; no test
+  sends such an event
 - a further identification of a known reaction only replaces its reaction model version, and concurrent first
   identifications create exactly one reaction
 - counts of unknown reaction ids are skipped and counted, and the other counts of the event are saved
@@ -87,13 +91,14 @@ when making requests with bearer tokens.
 ./mvnw -pl jeap-reaction-observer-web -am install
 ./mvnw -pl jeap-reaction-observer-web test
 ./mvnw -pl jeap-reaction-observer-kafka test
+./mvnw -pl jeap-reaction-observer-micrometer test
 ./mvnw -pl jeap-reaction-observer-persistence test
 ```
 
 A successful reactor test run used:
 
 ```bash
-./mvnw -q -am -pl jeap-reaction-observer-domain,jeap-reaction-observer-kafka,jeap-reaction-observer-persistence,jeap-reaction-observer-web test
+./mvnw -q -am -pl jeap-reaction-observer-domain,jeap-reaction-observer-kafka,jeap-reaction-observer-micrometer,jeap-reaction-observer-persistence,jeap-reaction-observer-web test
 ```
 
 ## Related

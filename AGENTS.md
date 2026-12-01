@@ -18,6 +18,7 @@ pom.xml                                                  # Parent POM (packaging
 jeap-reaction-observer-domain/                           # Domain services and graph model
   src/main/java/ch/admin/bit/jeap/reaction/observer/domain/
     aggregation/                                         # Daily aggregation and retention services
+    lineage/                                             # Predecessor edges and status of reactions, type catalogue
     models/                                              # Identified/observed reaction model
     models/graph/                                        # Graph nodes/edges served by the API
     *.java                                               # Repository interfaces, GraphExtractor, graph builder
@@ -26,6 +27,7 @@ jeap-reaction-observer-kafka/                            # Kafka listeners for i
     ReactionIdentifiedEventListener.java                 # Persists reaction definitions from reaction-identified events
     ReactionsObservedEventListener.java                  # Persists observed counts from reactions-observed events
     ReactionObserverKafkaProperties.java                 # Topic configuration binding
+jeap-reaction-observer-micrometer/                       # Micrometer implementation of the metrics the domain defines
 jeap-reaction-observer-persistence/                      # JPA entities, JDBC/JPA repository implementations, Flyway schema
   src/main/resources/db/migration/common/                # Schema + evolution migrations, incl. ShedLock table
 jeap-reaction-observer-web/                              # Spring Boot application, REST API, scheduling, security
@@ -64,6 +66,7 @@ Docker/ and root files: docker/docker-compose.yml, Jenkinsfile, CHANGELOG.md, pu
 - The producer side is documented in the sibling `jeap-reaction-observer` library; this repository documents the consumer/aggregator side only.
 - `ReactionIdentifiedEventListener` stores reaction definitions, while `ReactionsObservedEventListener` stores counted observations keyed by the event idempotence id.
 - The graph served by the API is rebuilt from persisted reactions and filtered to reactions observed within the configured statistics window; trigger edges are enriched with median values computed from aggregated daily counts.
+- Predecessor edges and the status of a reaction are derived with every refresh (`Lineage`) and never stored; a new reaction model version needs an entry in `ObservationTypeCatalog` after checking that it is additive (see `docs/architecture.md`).
 - REST API security uses OAuth2 bearer tokens with semantic roles `<system-name>_@reactions_#read` and `..._#write`; Basic Auth is not supported.
 - Database changes are Flyway migrations only — add new `V*__*.sql` files under `db/migration/common`, never edit applied migrations.
 
@@ -77,6 +80,7 @@ the documentation index in the README.
 ## Versioning
 
 - Semantic Versioning; all changes documented in [CHANGELOG.md](./CHANGELOG.md) (Keep a Changelog format).
+- The Java types of the domain, Kafka, Micrometer, persistence and web modules are internal (see [docs/architecture.md](docs/architecture.md#modules)): an incompatible change to them needs no major version, but a line in the changelog that names it.
 - `setPomVersions.sh` updates the version across all module POMs.
 - When working on a feature branch, increase the version to `x.y.z-SNAPSHOT` in the POMs.
 - Always keep the -SNAPSHOT postfix in the POMs, CI will remove it when releasing a version. Do not use the SNAPSHOT postfix in other places (CHANGELOG, publiccode.yml etc.)

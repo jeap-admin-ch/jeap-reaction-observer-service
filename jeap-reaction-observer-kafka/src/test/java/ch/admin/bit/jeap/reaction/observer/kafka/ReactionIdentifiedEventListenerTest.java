@@ -1,10 +1,11 @@
 package ch.admin.bit.jeap.reaction.observer.kafka;
 
 import ch.admin.bit.jeap.messaging.annotations.JeapMessageConsumerContract;
+import ch.admin.bit.jeap.messaging.avro.errorevent.MessageHandlerExceptionInformation.Temporality;
 import ch.admin.bit.jeap.messaging.kafka.test.KafkaIntegrationTestBase;
 import ch.admin.bit.jeap.reaction.observer.domain.ObservedReactionRepository;
 import ch.admin.bit.jeap.reaction.observer.domain.ObservedReactionsAggregatedRepository;
-import ch.admin.bit.jeap.reaction.observer.domain.ReactionGraphRepository;
+import ch.admin.bit.jeap.reaction.observer.domain.ReactionObserverMetrics;
 import ch.admin.bit.jeap.reaction.observer.domain.models.Reaction;
 import ch.admin.bit.jeap.reaction.observer.domain.ReactionRepository;
 import ch.admin.bit.jeap.reaction.observer.event.identified.v2.ReactionIdentifiedEvent;
@@ -14,17 +15,25 @@ import ch.admin.bit.jeap.reaction.observer.service.test.model.TestReaction;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Duration;
 
 import static java.util.Collections.singletonList;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @JeapMessageConsumerContract(value = ReactionIdentifiedEvent.TypeRef.class,
         appName = "test", topic = "reaction-identified")
@@ -41,7 +50,34 @@ class ReactionIdentifiedEventListenerTest extends KafkaIntegrationTestBase {
     private ObservedReactionsAggregatedRepository observedReactionsAggregatedRepository;
 
     @MockitoBean
-    private ReactionGraphRepository reactionGraphRepository;
+    private ReactionObserverMetrics reactionObserverMetrics;
+
+    @Autowired
+    private ReactionIdentifiedEventListener listener;
+
+    /**
+     * The listener is called directly: what becomes of its exception is up to the error handling of jEAP messaging.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void onReactionIdentifiedEvent_withAReactionModelVersionBelowTheFirstOne_isRejectedAsPermanentError(
+            int reactionModelVersion) {
+        TestReaction testReaction = new TestReaction(
+                TestObservation.ofEvent("MyEvent"), singletonList(TestObservation.ofCommand("MyCommand")), "reaction1");
+        ReactionIdentifiedEvent event = ReactionIdentifiedV2EventBuilder.buildEvent(
+                "test", "emitter", testReaction, reactionModelVersion);
+        Acknowledgment acknowledgment = mock(Acknowledgment.class);
+
+        assertThatThrownBy(() -> listener.onReactionIdentifiedEvent(event, acknowledgment))
+                .isInstanceOfSatisfying(InvalidReactionModelVersionException.class, rejection -> assertThat(rejection)
+                        .returns(Temporality.PERMANENT, InvalidReactionModelVersionException::getTemporality)
+                        .returns("INVALID_REACTION_MODEL_VERSION", InvalidReactionModelVersionException::getErrorCode)
+                        .hasMessage("Reaction model version %d in the ReactionIdentifiedEvent %s of emitter"
+                                .formatted(reactionModelVersion, event.getIdentity().getId())));
+
+        // The reaction is not stored, and the event is left to the error handling to acknowledge
+        verifyNoInteractions(reactionRepository, acknowledgment);
+    }
 
     @Test
     void onReactionIdentifiedEvent_takesTheReactionModelVersionFromTheEvent() {

@@ -245,7 +245,7 @@ class ReactionGraphV2IT extends IntegrationTestBase {
         assertThat(parentOf(schemas.get("HttpOperationNodeV2Dto"))).isEqualTo(SCHEMAS + "InterfaceNodeV2Dto");
         assertThat(node.get("properties").propertyNames()).containsExactlyInAnyOrder("id", "nodeType");
         assertThat(ownProperties(schemas.get("ReactionNodeV2Dto")).propertyNames()).containsExactlyInAnyOrder(
-                "component", "system", "median", "status", "reactionModelVersion");
+                "component", "system", "median", "status", "reactionModelVersion", "lastObserved");
         assertThat(ownProperties(schemas.get("InterfaceNodeV2Dto")).propertyNames())
                 .containsExactlyInAnyOrder("interfaceType", "fqn");
         assertThat(ownProperties(schemas.get("MessageNodeV2Dto")).propertyNames())
@@ -270,11 +270,15 @@ class ReactionGraphV2IT extends IntegrationTestBase {
                 .containsExactlyInAnyOrder("string", "null");
         assertThat(typesOf(schemas.get("GraphIndexEntryDto").get("properties").get("system")))
                 .containsExactlyInAnyOrder("string", "null");
+        JsonNode lastObserved = ownProperties(schemas.get("ReactionNodeV2Dto")).get("lastObserved");
+        assertThat(typesOf(lastObserved)).containsExactlyInAnyOrder("string", "null");
+        assertThat(lastObserved.get("format").asString()).isEqualTo("date");
 
-        // and: a reaction always has its median, a number
+        // and: a reaction always has its median, a number, its reaction model version, and the last day it was
+        // observed on, which can be null
         assertThat(typesOf(ownProperties(schemas.get("ReactionNodeV2Dto")).get("median"))).containsExactly("integer");
-        assertThat(schemas.get("ReactionNodeV2Dto").get("required").valueStream().map(JsonNode::asString))
-                .contains("median");
+        assertThat(requiredOf(schemas.get("ReactionNodeV2Dto")))
+                .contains("median", "reactionModelVersion", "lastObserved");
 
         // and: Swagger UI can log in for the v2, with the scheme the jEAP swagger starter registers
         assertThat(openApi.get("components").get("securitySchemes").get("OIDC").get("type").asString())
@@ -289,6 +293,13 @@ class ReactionGraphV2IT extends IntegrationTestBase {
         assertThat(openApiV1.get("paths").propertyNames())
                 .contains("/api/graphs", "/api/graphs/messages/{messageType}", "/api/statistics/last-observation-date")
                 .noneMatch(path -> path.startsWith("/api/v2"));
+    }
+
+    /** The properties a schema requires, wherever the document lists them: on the schema or on the part it adds. */
+    private static List<String> requiredOf(JsonNode schema) {
+        List<String> required = new ArrayList<>();
+        schema.findValues("required").forEach(names -> names.forEach(name -> required.add(name.asString())));
+        return required;
     }
 
     /** The schema a schema extends: the reference in its allOf. */

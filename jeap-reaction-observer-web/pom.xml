@@ -7,7 +7,7 @@
     <parent>
         <groupId>ch.admin.bit.jeap</groupId>
         <artifactId>jeap-reaction-observer-service</artifactId>
-        <version>12.29.0-SNAPSHOT</version>
+        <version>12.30.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>jeap-reaction-observer-web</artifactId>
@@ -30,6 +30,10 @@
         <dependency>
             <groupId>ch.admin.bit.jeap</groupId>
             <artifactId>jeap-reaction-observer-kafka</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>ch.admin.bit.jeap</groupId>
+            <artifactId>jeap-reaction-observer-micrometer</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

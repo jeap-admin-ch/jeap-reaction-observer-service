@@ -1,8 +1,11 @@
 package ch.admin.bit.jeap.reaction.observer.persistence;
 
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+
+import javax.sql.DataSource;
 
 /**
  * Runs the tests against PostgreSQL, the database used in production.
@@ -20,5 +23,16 @@ abstract class PostgresTestContainerBase {
 
     static {
         postgres.start();
+    }
+
+    /**
+     * A data source on a schema of its own, for a test that cannot work on the schema of the Spring test contexts -
+     * e.g. because it migrates it step by step.
+     */
+    static DataSource dataSourceOfSchema(String schema) {
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        dataSource.setSchema(schema);
+        return dataSource;
     }
 }

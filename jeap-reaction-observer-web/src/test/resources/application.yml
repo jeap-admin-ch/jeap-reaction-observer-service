@@ -29,6 +29,12 @@ jeap:
           reaction-identified-topic: reaction-identified
           reactions-observed-topic: reactions-observed
         statistics-period-in-days: 30
+        # The tests aggregate and refresh themselves. A nightly job that starts while a test runs would change
+        # the data the test works with.
+        data-aggregation-cron-expression: "-"
+        housekeeping-observed-reactions-cron-expression: "-"
+        housekeeping-aggregated-data-cron-expression: "-"
+        graph-refresh-cron-expression: "-"
         housekeeping-observed-reactions-batch-size: 1000
         housekeeping-observed-reactions-max-deletions-per-run: 500000
 

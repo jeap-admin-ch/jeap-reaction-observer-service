@@ -15,10 +15,12 @@ import java.util.Set;
  *     <li>interface nodes other than {@link Message}s are removed, and with them their trigger and action edges,</li>
  *     <li>a reaction that is left without any message (e.g. a reaction only triggered by an HTTP request) is
  *     removed,</li>
- *     <li>a reaction triggered by something else than a message keeps its message actions, without a trigger.</li>
+ *     <li>a reaction triggered by something else than a message keeps its message actions, without a trigger,</li>
+ *     <li>edges between two reactions ({@link Predecessor}) are removed: they connect what two model versions
+ *     observed, and the API v1 neither knows such an edge nor the status that comes with it.</li>
  * </ul>
  * A reaction that never had an edge is kept, as it was before: only what is removed here can make a reaction
- * disappear. A graph of messages only is returned as it is.
+ * disappear. A graph of messages only, without an edge between two reactions, is returned as it is.
  */
 public final class MessageGraphFilter {
 
@@ -31,7 +33,8 @@ public final class MessageGraphFilter {
         // crash two layers downstream instead of being removed here as every other non-message interface is.
         boolean hasNonMessageInterface = graph.nodes().stream()
                 .anyMatch(node -> node instanceof Interface && !(node instanceof Message));
-        if (!hasNonMessageInterface) {
+        boolean hasPredecessor = graph.edges().stream().anyMatch(Predecessor.class::isInstance);
+        if (!hasNonMessageInterface && !hasPredecessor) {
             return graph;
         }
 
@@ -58,6 +61,7 @@ public final class MessageGraphFilter {
                         : !(node instanceof Interface) || node instanceof Message)
                 .toList();
         List<Edge> edges = graph.edges().stream()
+                .filter(edge -> !(edge instanceof Predecessor))
                 .filter(edge -> reactionOf(edge) == null || interfaceOf(edge) instanceof Message)
                 .toList();
         return new Graph(nodes, edges);

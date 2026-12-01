@@ -3,6 +3,9 @@ package ch.admin.bit.jeap.reaction.observer.persistence;
 import ch.admin.bit.jeap.reaction.observer.domain.ReactionRepository;
 import ch.admin.bit.jeap.reaction.observer.domain.models.Observation;
 import ch.admin.bit.jeap.reaction.observer.domain.models.Reaction;
+import ch.admin.bit.jeap.reaction.observer.domain.models.RegisteredInterface;
+import ch.admin.bit.jeap.reaction.observer.domain.models.RegisteredObservation;
+import ch.admin.bit.jeap.reaction.observer.domain.models.RegisteredReaction;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -136,5 +139,29 @@ class ReactionRepositoryImpl implements ReactionRepository {
                             .orElseThrow(() -> new IllegalStateException(
                                     "Interface not found after insert: type=%s, fqn=%s".formatted(type, fqn)));
                 });
+    }
+
+    @Override
+    public List<RegisteredReaction> findAllRegistered() {
+        return jpaReactionRepository.findAllWithActions().stream()
+                .map(ReactionRepositoryImpl::toRegisteredReaction)
+                .toList();
+    }
+
+    private static RegisteredReaction toRegisteredReaction(ReactionEntity entity) {
+        InterfaceEntity triggerInterface = entity.getTriggerInterface();
+        RegisteredObservation trigger = triggerInterface == null
+                ? null
+                : toRegisteredObservation(entity.getTriggerId(), triggerInterface);
+        List<RegisteredObservation> actions = entity.getActions().stream()
+                .map(action -> toRegisteredObservation(action.getActionId(), action.getActionInterface()))
+                .toList();
+        return new RegisteredReaction(entity.getId(), entity.getSystem(), entity.getComponent(),
+                entity.getLastIdentifiedByModelVersion(), trigger, actions);
+    }
+
+    private static RegisteredObservation toRegisteredObservation(String observationId, InterfaceEntity observed) {
+        return new RegisteredObservation(observationId,
+                new RegisteredInterface(observed.getId(), observed.getType(), observed.getFqn()));
     }
 }

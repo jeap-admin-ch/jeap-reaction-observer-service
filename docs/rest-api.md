@@ -99,7 +99,11 @@ graph even when a refresh lands in between.
 
 The API v2 works the same way, with entity tags of its own: a fingerprint is computed per version over the
 representation that version serves, so the tag of a v1 graph and the tag of the v2 graph of the same system
-differ and change independently.
+differ and change independently. The tag of a v2 graph covers everything the v2 says about a reaction, also its
+status, its reaction model version, the last day it was observed on and the edges to its predecessors. It
+therefore moves with every refresh after a day on which one of its reactions was observed, which usually is once
+a day: a consumer would otherwise keep working with the day of yesterday. The tags of the v1 do not move with any
+of this.
 
 ## Graph shape of the API v1
 
@@ -175,13 +179,21 @@ a new interface type or a new way to present one.
         "provider": "partner-service", "method": "GET", "path": "/api/partners/{}" },
       { "nodeType": "INTERFACE", "id": "I16", "interfaceType": "scheduled", "fqn": "nightly-job" },
       { "nodeType": "REACTION", "id": "R201", "component": "order-service", "system": "jme", "median": 120,
-        "status": "ACTIVE", "reactionModelVersion": 1 }
+        "status": "ACTIVE", "reactionModelVersion": 2, "lastObserved": "2026-11-30" },
+      { "nodeType": "REACTION", "id": "R187", "component": "order-service", "system": "jme", "median": 118,
+        "status": "SUPERSEDED", "reactionModelVersion": 1, "lastObserved": "2026-11-12" },
+      { "nodeType": "REACTION", "id": "R164", "component": "order-service", "system": "jme", "median": 1,
+        "status": "ACTIVE", "reactionModelVersion": 2, "lastObserved": "2026-11-30" }
     ],
     "edges": [
       { "edgeType": "TRIGGER", "sourceId": "I11", "targetId": "R201" },
       { "edgeType": "ACTION", "sourceId": "R201", "targetId": "I12" },
       { "edgeType": "ACTION", "sourceId": "R201", "targetId": "I14" },
-      { "edgeType": "ACTION", "sourceId": "R201", "targetId": "I16" }
+      { "edgeType": "TRIGGER", "sourceId": "I11", "targetId": "R187" },
+      { "edgeType": "ACTION", "sourceId": "R187", "targetId": "I12" },
+      { "edgeType": "PREDECESSOR", "sourceId": "R201", "targetId": "R187" },
+      { "edgeType": "TRIGGER", "sourceId": "I16", "targetId": "R164" },
+      { "edgeType": "ACTION", "sourceId": "R164", "targetId": "I12" }
     ]
   },
   "fingerprint": "6b2f…"
@@ -194,7 +206,7 @@ value is `null` (`variant`).
 
 | `nodeType`       | Kind of node                  | Fields                                                                  |
 |------------------|-------------------------------|-------------------------------------------------------------------------|
-| `REACTION`       | reaction                      | `component`, `system`, `median`, `status`, `reactionModelVersion`       |
+| `REACTION`       | reaction                      | `component`, `system`, `median`, `status`, `reactionModelVersion`, `lastObserved` |
 | `INTERFACE`      | interface                     | `interfaceType` (any type the service does not present in its own way, or a known type whose FQN cannot be parsed), `fqn` |
 | `MESSAGE`        | interface that is a message   | those of an interface (`interfaceType` is `event` or `command`), and `messageType`, `variant` |
 | `HTTP_OPERATION` | interface that is an HTTP operation | those of an interface (`interfaceType` is `http_request`), and `provider`, `method`, `path` |
@@ -207,11 +219,12 @@ value is `null` (`variant`).
   starting with `//` that says where the call went, its `method` and the `path` `/{*}`. Where the call went is
   the called host, followed by the context of the called service where the caller recognised one in the path
   (e.g. `//foo.bar.admin.ch` or `//foo.bar.admin.ch/foo-service`).
-- `median` is the median of the daily observation counts of the reaction within the statistics window. A
-  reaction always has it, as a number from 0: it is in a graph only if it was observed within the window.
-- `status` (`ACTIVE` or `SUPERSEDED`) and `reactionModelVersion` (the reaction model version of the last day the
-  reaction was observed) are part of the contract. The service does not derive them yet and answers `ACTIVE` and
-  `1`.
+- `median` is the median of the daily observation counts of the reaction within the statistics window, also
+  those of zero. A reaction always has it, as a number from 0: it is in a graph only if it was reported within
+  the window.
+- `status`, `reactionModelVersion` and `lastObserved` are described in
+  [Predecessors and status](#predecessors-and-status). `lastObserved` is a date (`YYYY-MM-DD`) or `null`; the
+  field is always there.
 
 **Edges.** An edge is its `edgeType` and the ids of its two nodes. Which kind of node is at which end follows
 from the type; the median is on the reaction node only. The number the v1 has on a trigger edge is the `median`
@@ -224,12 +237,94 @@ both its nodes in it.
 |---------------|------------|----------------------------------------------|
 | `TRIGGER`     | interface  | reaction                                     |
 | `ACTION`      | reaction   | interface                                    |
-| `PREDECESSOR` | reaction   | a reaction that may be its predecessor; only in a response that has both reactions.Defined, the service does not answer such edges yet |
+| `PREDECESSOR` | reaction   | a reaction that may be how an earlier reaction model version reported the same behaviour; only in a response that has both reactions |
 
 **Ids.** An id is a prefix for the kind of node and a number: `I14` is an interface, `R201` a reaction. An id is
 unique within a response (in the v1 an interface and a reaction can have the same id). The prefix does not depend
 on the `nodeType`, so an interface keeps its id when the service presents its type in a new way. Ids differ
 between environments and may change when the database of the service is rebuilt.
+
+### Predecessors and status
+
+When a component moves to a later reaction model version, the library sees the same behaviour in more detail and
+reports it as a new reaction. Until the reaction reported before falls out of the statistics window, the same
+behaviour is in the graph twice:
+
+| Reported by model version 1                       | Reported by model version 2 for the same execution |
+|---------------------------------------------------|----------------------------------------------------|
+| `OrderSubmitted → {OrderConfirmed}`               | `OrderSubmitted → {OrderConfirmed, HTTP call}`     |
+| `→ A1` and `→ A2`, two reactions without a trigger | `HTTP request → {A1, A2}`                          |
+
+The v2 connects the two with a `PREDECESSOR` edge and marks the earlier one as presumably superseded once the new
+one was observed on a later day.
+
+**`PREDECESSOR` edge.** It points from a reaction (the successor) to a reaction of the same component (the
+predecessor) and says: the predecessor has a structure an earlier model version would have reported for the
+successor - the successor without what that model version does not observe - and every count of the predecessor
+within the statistics window is known to come from such a model version. Without the trigger, an earlier model
+version reported each remaining action as a reaction of its own, so a successor can have several predecessors.
+
+- The edge is a possible assignment by structure. It is not a proof that the predecessor shows the same
+  execution, and it does not say that the predecessor is outdated. A consumer may label it as "possible earlier
+  view of a model version".
+- The structures are compared exactly: the same component, the same trigger and the same set of actions, each
+  with the same interface and everything else the library observed of it, e.g. the topic of a message.
+  Similarity does not count.
+- A reaction that a later model version counted with exactly its structure within the window is a variant of its
+  own and not a predecessor: e.g. an order paid with a voucher that does not call the payment service.
+- All `PREDECESSOR` edges come from a change of the reaction model version, and this stays so: an edge between
+  reactions for any other reason gets an `edgeType` of its own.
+- Edges and status are derived anew with every refresh and from the stored data alone. There is nothing to
+  configure.
+
+**`status`.** `SUPERSEDED` means presumably superseded: the reaction has a `PREDECESSOR` edge pointing to it from
+a reaction that was last observed on a later day than itself. One such successor is enough, whatever the other
+successors of the reaction say. Every other reaction is `ACTIVE` - also a predecessor none of whose successors
+was last observed on a later day: one that was last observed on the same day as they were, as on the day of an
+upgrade, and one that is observed again afterwards, e.g. after a rollback. `SUPERSEDED` is a presumption from
+structure, model versions and days of observation, not a proof that the reaction no longer occurs.
+
+**`lastObserved`** is a fact: the last day within the statistics window on which the reaction was counted with a
+count greater than zero. The day of a count is the day on which its reporting interval began, in the time zone
+of the service; for an interval across midnight the execution itself may have been on the next day. A count of
+zero says that the reaction was reported, not that it was executed: a reaction that was only reported with
+counts of zero within the window is in the graph with a `median` of 0, is `ACTIVE`, has no `PREDECESSOR` edge
+and has `null` as `lastObserved`.
+
+**`reactionModelVersion`** is the reaction model version of the day `lastObserved`: the highest one among the
+counts of that day that were greater than zero. Where that is not known - the reaction has no `lastObserved`, or
+the day was aggregated by a version of the service that did not record it - it is the model version of the last
+identification of the reaction. It is for presentation:
+
+- `1` does not say "there was no HTTP call" but "HTTP requests were not observed".
+- The edges look at the whole window instead: a reaction can show `1` and still be no predecessor, because a
+  later model version counted it earlier within the window, e.g. before a rollback.
+
+**What is not connected.** A reaction also gets a new id when only the name of an action changes within the
+same model version: a called service starts to name its operations, a target changes its address, a provider
+renames an operation, a message moves to another topic. The reports only say that one action stopped and another
+one started, not that they are the same call. Such reactions are not connected with each other, and the change
+does not make either of them `SUPERSEDED`: both are shown until the old one falls out of the statistics window,
+and from the day after the change on `lastObserved` tells which one stopped.
+
+**Limits a consumer should know.**
+
+- A valid variant that looks exactly like the earlier view - the same messages without the HTTP part, e.g. the
+  order paid with a voucher, or a message a service sends from an HTTP endpoint and from a scheduler - cannot be
+  told from it until the later model version has counted it. Until then it is `SUPERSEDED` whenever the reaction
+  with the HTTP part was last observed on a later day, at most for the length of the statistics window after the
+  upgrade. This is why hiding `SUPERSEDED` reactions should be marked and reversible (see the contract for
+  consumers).
+- While instances of both model versions run side by side with different load, the status of the earlier
+  reaction can change from day to day. A status can also change without new data, when a count leaves the
+  window.
+- A predecessor appears in a view only together with its successor and the edge, with one exception: the view
+  of a system, when the two reactions are stored with different systems.
+- The earlier views assume that an HTTP request is handled as the outermost trigger of its thread. Where a
+  service handles an HTTP request within the handling of a message, the earlier reaction is not connected. A
+  reaction of another flow of the component that looks like the earlier view - e.g. the same message sent without
+  a trigger by a scheduler - is connected instead. Until the later model version has counted it, it is
+  `SUPERSEDED` under the same condition as the valid variant of the first limit.
 
 ### Views
 
@@ -238,6 +333,11 @@ A reaction is in the view of an interface if the interface is its trigger or one
 shown with its trigger and all its actions, whatever type they are. The view of an interface goes one level, as
 the message graphs of the v1 do: a reaction that is only connected to one of the neighbouring interfaces is not
 part of it.
+
+A `PREDECESSOR` edge is part of a view if both its reactions are, and it never pulls a reaction into a view. The
+graph of all reactions and the graph of a component therefore have every edge. The graph of an interface has
+the edge if both reactions have the interface: the graph of a message both reactions send has it, the graph of
+an HTTP operation only the successor calls has the successor alone.
 
 There is no filter by interface type on graphs. It would either leave out reactions, or show reactions without
 some of their actions that then look alike although they are counted separately. Hiding interfaces is up to the
@@ -277,9 +377,11 @@ therefore has to:
 2. Resolve edges with `sourceId` and `targetId`, and ignore edges with an unknown `edgeType`.
 3. Ignore unknown fields, and treat an unknown `status` as unknown.
 4. Present the `status`. How is up to the consumer; the recommendation is to hide `SUPERSEDED` reactions by
-   default, with a hint that reactions are hidden, and to show them on request. Only marking them is just as
-   valid. `SUPERSEDED` always means presumably superseded: the v2 does not say what the supersession is based
-   on. A `PREDECESSOR` edge names a possible predecessor, not a lasting reference.
+   default, with a hint that reactions are hidden, and to show them on request, rather than to drop them. Only
+   marking them is just as valid. `SUPERSEDED` always means presumably superseded, see
+   [Predecessors and status](#predecessors-and-status). A `PREDECESSOR` edge names a possible earlier view of a
+   reaction model version, not a lasting reference; the v2 gives no reason with an edge, as there is one source
+   of such edges.
 5. Not store ids and paths for long, but take them from the indexes. To compare between environments or to keep
    an anchor of its own, use `interfaceType` and `fqn` for an interface, and the component and the trigger (its
    `interfaceType` and `fqn`) for a reaction group, i.e. the reactions of a component with the same trigger. A
@@ -299,7 +401,8 @@ therefore has to:
      prove that the call arrived;
    - has an FQN that is specific to the environment, and is no anchor between environments (rule 5);
    - is provisional: once the called service names its operations, they take its place. The reaction observed
-     until then may be shown as a predecessor of the new one, but this is not guaranteed.
+     until then is not connected to the new one: both are shown until the old one falls out of the statistics
+     window, and from the day after the change on `lastObserved` tells which one stopped.
 
 ## OpenAPI
 
@@ -315,8 +418,8 @@ Each group has the version of its API, `1.0.0` and `2.0.0`.
 
 In the group of the v2, `nodeType`, `edgeType`, `interfaceType` and `status` are described as text with their
 known values in the description, not as enumerations. The fields that are `null` when they have no value are
-described with `null` as a type of theirs: `variant`, and `system` of an entry of a graph index, which is `null`
-in the index of systems. The `median` of a reaction is required and a number. The kinds of node are schemas that
+described with `null` as a type of theirs: `variant`, `lastObserved` (a date otherwise), and `system` of an entry
+of a graph index, which is `null` in the index of systems. The `median` of a reaction is required and a number. The kinds of node are schemas that
 extend each other as in the table above (`NodeV2Dto`, extended by `ReactionNodeV2Dto` and `InterfaceNodeV2Dto`,
 the latter extended by `MessageNodeV2Dto` and `HttpOperationNodeV2Dto`), and the nodes of a graph are described as
 `NodeV2Dto`:

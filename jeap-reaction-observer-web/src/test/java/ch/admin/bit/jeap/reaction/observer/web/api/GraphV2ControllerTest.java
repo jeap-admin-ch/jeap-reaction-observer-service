@@ -1,10 +1,12 @@
 package ch.admin.bit.jeap.reaction.observer.web.api;
 
 import ch.admin.bit.jeap.reaction.observer.domain.GraphExtractor;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Graph;
 import ch.admin.bit.jeap.reaction.observer.web.GraphHolder;
 import ch.admin.bit.jeap.reaction.observer.web.GraphSnapshot;
 import ch.admin.bit.jeap.reaction.observer.web.GraphSnapshotFactory;
 import ch.admin.bit.jeap.reaction.observer.web.GraphV2TestGraph;
+import ch.admin.bit.jeap.reaction.observer.web.UpgradedComponentTestGraph;
 import ch.admin.bit.jeap.reaction.observer.web.config.ReactionObserverProperties;
 import ch.admin.bit.jeap.reaction.observer.web.config.WebSecurityConfig;
 import ch.admin.bit.jeap.reaction.observer.web.service.GraphFingerprintCalculator;
@@ -68,10 +70,7 @@ class GraphV2ControllerTest {
 
     @BeforeEach
     void setUp() {
-        snapshot = new GraphSnapshotFactory(new GraphExtractor(),
-                new GraphFingerprintCalculator(JsonMapper.builder().build()),
-                new EtagSupport(JsonMapper.builder().build()), "").of(GraphV2TestGraph.graph());
-        when(graphHolder.getSnapshot()).thenReturn(snapshot);
+        useGraph(GraphV2TestGraph.graph());
     }
 
     @Test
@@ -100,13 +99,57 @@ class GraphV2ControllerTest {
                 {"nodeType":"INTERFACE","id":"I16","interfaceType":"scheduled","fqn":"nightly-job"}"""));
         assertThat(node(body, "R11")).isEqualTo(jsonMapper.readTree("""
                 {"nodeType":"REACTION","id":"R11","component":"order-service","system":"shop","median":7,\
-                "status":"ACTIVE","reactionModelVersion":1}"""));
+                "status":"ACTIVE","reactionModelVersion":1,"lastObserved":null}"""));
         assertThat(edges(body)).containsExactlyInAnyOrder(
                 "TRIGGER I11 R11", "ACTION R11 I12", "ACTION R11 I14", "ACTION R11 I16",
                 "TRIGGER I14 R12", "ACTION R12 I13", "TRIGGER I15 R13", "ACTION R13 I11");
         // An edge is its type and its two ends, nothing else
         body.get("graph").get("edges").forEach(edge ->
                 assertThat(edge.propertyNames()).containsExactlyInAnyOrder("edgeType", "sourceId", "targetId"));
+    }
+
+    @Test
+    void theGraph_ofAnUpgradedComponent_hasTheEdgeToTheEarlierReaction_whichIsSuperseded() throws Exception {
+        useGraph(UpgradedComponentTestGraph.graph());
+
+        for (String resource : List.of("/api/v2/graphs", "/api/v2/graphs/systems/shop",
+                "/api/v2/graphs/components/order-service")) {
+            JsonNode body = getJson(resource);
+
+            assertThat(node(body, "R21")).isEqualTo(jsonMapper.readTree("""
+                    {"nodeType":"REACTION","id":"R21","component":"order-service","system":"shop","median":4,\
+                    "status":"SUPERSEDED","reactionModelVersion":1,"lastObserved":"2026-11-10"}"""));
+            assertThat(node(body, "R22")).isEqualTo(jsonMapper.readTree("""
+                    {"nodeType":"REACTION","id":"R22","component":"order-service","system":"shop","median":6,\
+                    "status":"ACTIVE","reactionModelVersion":2,"lastObserved":"2026-11-11"}"""));
+            assertThat(edges(body)).containsExactlyInAnyOrder(
+                    "TRIGGER I21 R21", "ACTION R21 I22",
+                    "TRIGGER I21 R22", "ACTION R22 I22", "ACTION R22 I23",
+                    "PREDECESSOR R22 R21");
+            // An edge between reactions is its type and its two ends as well: there is no reason on it
+            body.get("graph").get("edges").forEach(edge ->
+                    assertThat(edge.propertyNames()).containsExactlyInAnyOrder("edgeType", "sourceId", "targetId"));
+        }
+    }
+
+    /**
+     * An edge between two reactions is part of a graph only if both reactions are, and a view does not pull in the
+     * other reaction for it.
+     */
+    @Test
+    void theGraphOfAnInterface_hasTheEdgeBetweenTwoReactions_onlyIfBothHaveTheInterface() throws Exception {
+        useGraph(UpgradedComponentTestGraph.graph());
+
+        for (String sharedInterface : List.of("I21", "I22")) {
+            JsonNode body = getJson("/api/v2/graphs/interfaces/" + sharedInterface);
+            assertThat(nodeIds(body)).contains("R21", "R22");
+            assertThat(edges(body)).contains("PREDECESSOR R22 R21");
+        }
+
+        JsonNode ofTheHttpCall = getJson("/api/v2/graphs/interfaces/I23");
+        assertThat(nodeIds(ofTheHttpCall)).containsExactlyInAnyOrder("I21", "I22", "I23", "R22");
+        assertThat(edges(ofTheHttpCall)).containsExactlyInAnyOrder(
+                "TRIGGER I21 R22", "ACTION R22 I22", "ACTION R22 I23");
     }
 
     @Test
@@ -198,6 +241,20 @@ class GraphV2ControllerTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v2/graphs/interfaces/I14"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    private void useGraph(Graph graph) {
+        snapshot = new GraphSnapshotFactory(new GraphExtractor(),
+                new GraphFingerprintCalculator(JsonMapper.builder().build()),
+                new EtagSupport(JsonMapper.builder().build()), "").of(graph);
+        when(graphHolder.getSnapshot()).thenReturn(snapshot);
+    }
+
+    private JsonNode getJson(String resource) throws Exception {
+        MvcResult result = mockMvc.perform(get(resource).with(authentication(readRoleAuthentication())))
+                .andExpect(status().isOk())
+                .andReturn();
+        return jsonMapper.readTree(result.getResponse().getContentAsString());
     }
 
     private JsonNode getJson(String resource, String expectedEntityTag) throws Exception {

@@ -77,7 +77,50 @@ class MessageGraphFilterTest {
         assertThat(filtered.edges()).containsExactly(new Trigger(ORDER_CREATED, messagesOnly, 3));
     }
 
+    @Test
+    void filter_removesTheEdgesBetweenReactions_whichTheApiV1DoesNotKnow() {
+        Reaction earlier = reaction(10);
+        Reaction later = reaction(11);
+        Graph graph = new Graph(
+                List.of(earlier, later, ORDER_CREATED, SHIP_ORDER, PUT_STOCK),
+                List.of(
+                        new Trigger(ORDER_CREATED, earlier, 3),
+                        new Action(earlier, SHIP_ORDER),
+                        new Trigger(ORDER_CREATED, later, 3),
+                        new Action(later, SHIP_ORDER),
+                        new Action(later, PUT_STOCK),
+                        new Predecessor(later, earlier)));
+
+        Graph filtered = MessageGraphFilter.filter(graph);
+
+        assertThat(filtered.nodes()).containsExactly(earlier, later, ORDER_CREATED, SHIP_ORDER);
+        assertThat(filtered.edges()).containsExactly(
+                new Trigger(ORDER_CREATED, earlier, 3),
+                new Action(earlier, SHIP_ORDER),
+                new Trigger(ORDER_CREATED, later, 3),
+                new Action(later, SHIP_ORDER));
+    }
+
+    @Test
+    void filter_removesAnEdgeBetweenReactionsFromAGraphOfMessagesOnly_insteadOfTakingTheFastPath() {
+        Reaction earlier = reaction(10);
+        Reaction later = reaction(11);
+        Graph graph = new Graph(
+                List.of(earlier, later, ORDER_CREATED),
+                List.of(
+                        new Trigger(ORDER_CREATED, earlier, 3),
+                        new Trigger(ORDER_CREATED, later, 3),
+                        new Predecessor(later, earlier)));
+
+        Graph filtered = MessageGraphFilter.filter(graph);
+
+        assertThat(filtered.nodes()).containsExactly(earlier, later, ORDER_CREATED);
+        assertThat(filtered.edges()).containsExactly(
+                new Trigger(ORDER_CREATED, earlier, 3),
+                new Trigger(ORDER_CREATED, later, 3));
+    }
+
     private static Reaction reaction(long id) {
-        return new Reaction(id, "component" + id, "system", 3);
+        return Reaction.builder().id(id).component("component" + id).system("system").median(3).build();
     }
 }

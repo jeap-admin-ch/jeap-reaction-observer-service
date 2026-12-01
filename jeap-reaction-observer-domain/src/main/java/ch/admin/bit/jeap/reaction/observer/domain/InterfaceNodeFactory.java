@@ -6,7 +6,9 @@ import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Interface;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Message;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.SemanticType;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -29,11 +31,18 @@ import java.util.concurrent.ConcurrentHashMap;
  * refresh, and counting it again on each of them would measure the refresh schedule rather than the interfaces.
  */
 @Slf4j
+@Component
 public class InterfaceNodeFactory {
 
-    static final String TYPE_EVENT = Message.OBSERVATION_TYPE_EVENT;
-    static final String TYPE_COMMAND = Message.OBSERVATION_TYPE_COMMAND;
-    static final String TYPE_HTTP_REQUEST = HttpOperation.OBSERVATION_TYPE;
+    private static final String TYPE_EVENT = Message.OBSERVATION_TYPE_EVENT;
+    private static final String TYPE_COMMAND = Message.OBSERVATION_TYPE_COMMAND;
+    private static final String TYPE_HTTP_REQUEST = HttpOperation.OBSERVATION_TYPE;
+
+    /**
+     * The observation types with a parser, in lower case: the types {@link ReactionObserverMetrics#unparsableInterface}
+     * is called with, in whatever case they were reported.
+     */
+    public static final List<String> PARSED_TYPES = List.of(TYPE_EVENT, TYPE_COMMAND, TYPE_HTTP_REQUEST);
 
     private final ReactionObserverMetrics metrics;
     private final Set<Long> reportedUnparsableInterfaces = ConcurrentHashMap.newKeySet();

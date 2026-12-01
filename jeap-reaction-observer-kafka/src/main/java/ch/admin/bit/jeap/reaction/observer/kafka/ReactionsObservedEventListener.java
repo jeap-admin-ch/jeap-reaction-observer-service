@@ -12,7 +12,6 @@ import org.springframework.kafka.support.Acknowledgment;
 import java.util.List;
 
 @Slf4j
-
 class ReactionsObservedEventListener {
 
     private final ObservedReactionRepository observedReactionRepository;
@@ -30,6 +29,7 @@ class ReactionsObservedEventListener {
     }
 
     private List<ObservedReaction> toObservedReactions(ReactionsObservedEvent event) {
+        InvalidReactionModelVersionException.throwIfInvalid(event.getPayload().getReactionModelVersion(), event);
         return event.getPayload().getObservations().stream()
                 .map(observation -> toDomainObject(event, observation))
                 .toList();

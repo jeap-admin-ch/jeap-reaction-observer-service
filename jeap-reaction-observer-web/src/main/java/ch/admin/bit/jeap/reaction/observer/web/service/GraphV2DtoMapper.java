@@ -7,6 +7,7 @@ import ch.admin.bit.jeap.reaction.observer.domain.models.graph.HttpOperation;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Interface;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Message;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Node;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Predecessor;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Reaction;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Trigger;
 import ch.admin.bit.jeap.reaction.observer.web.models.graph.v2.EdgeV2Dto;
@@ -65,6 +66,9 @@ public final class GraphV2DtoMapper {
         }
         if (edge instanceof Action action) {
             return EdgeV2Dto.from(action);
+        }
+        if (edge instanceof Predecessor predecessor) {
+            return EdgeV2Dto.from(predecessor);
         }
         throw new IllegalArgumentException("Unknown edge type: " + edge.getClass());
     }

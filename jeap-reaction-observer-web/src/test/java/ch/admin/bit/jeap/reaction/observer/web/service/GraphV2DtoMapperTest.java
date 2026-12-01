@@ -3,6 +3,7 @@ package ch.admin.bit.jeap.reaction.observer.web.service;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Action;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Graph;
 import ch.admin.bit.jeap.reaction.observer.web.GraphV2TestGraph;
+import ch.admin.bit.jeap.reaction.observer.web.UpgradedComponentTestGraph;
 import ch.admin.bit.jeap.reaction.observer.web.models.graph.v2.EdgeV2Dto;
 import ch.admin.bit.jeap.reaction.observer.web.models.graph.v2.GraphV2Dto;
 import ch.admin.bit.jeap.reaction.observer.web.models.graph.v2.HttpOperationNodeV2Dto;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -53,11 +55,37 @@ class GraphV2DtoMapperTest {
     }
 
     @Test
-    void map_aReaction_hasItsComponentSystemAndMedian_andTheNeutralValuesOfTheFieldsNotDerivedYet() {
-        assertThat(node("R11")).isEqualTo(ReactionNodeV2Dto.builder()
-                .id("R11").component("order-service").system("shop").median(7)
-                .status("ACTIVE").reactionModelVersion(1).build());
+    void map_aReaction_hasItsComponentSystemAndMedian_itsStatusItsModelVersionAndTheLastDayItWasObservedOn() {
+        GraphV2Dto upgraded = GraphV2DtoMapper.map(UpgradedComponentTestGraph.graph());
+
+        assertThat(upgraded.nodes()).contains(
+                ReactionNodeV2Dto.builder()
+                        .id("R21").component("order-service").system("shop").median(4)
+                        .status("SUPERSEDED").reactionModelVersion(1).lastObserved(LocalDate.of(2026, 11, 10)).build(),
+                ReactionNodeV2Dto.builder()
+                        .id("R22").component("order-service").system("shop").median(6)
+                        .status("ACTIVE").reactionModelVersion(2).lastObserved(LocalDate.of(2026, 11, 11)).build());
         assertThat(node("R11").getNodeType()).isEqualTo("REACTION");
+    }
+
+    @Test
+    void map_anEdgeBetweenReactions_isAPredecessorEdgeFromTheSuccessorToThePredecessor() {
+        GraphV2Dto upgraded = GraphV2DtoMapper.map(UpgradedComponentTestGraph.graph());
+
+        assertThat(upgraded.edges()).hasSize(6).contains(new EdgeV2Dto("PREDECESSOR", "R22", "R21"));
+    }
+
+    /** A day is written as an ISO date, and a reaction without one has the field all the same. */
+    @Test
+    void theLastDayAReactionWasObservedOn_isWrittenAsADate_andAsNullWhenThereIsNone() {
+        JsonNode upgraded = jsonMapper.valueToTree(GraphV2DtoMapper.map(UpgradedComponentTestGraph.graph()))
+                .get("nodes");
+        assertThat(written(upgraded, "R21").get("lastObserved").isString()).isTrue();
+        assertThat(written(upgraded, "R21").get("lastObserved").asString()).isEqualTo("2026-11-10");
+
+        JsonNode nodes = jsonMapper.valueToTree(graph).get("nodes");
+        assertThat(written(nodes, "R11").has("lastObserved")).isTrue();
+        assertThat(written(nodes, "R11").get("lastObserved").isNull()).isTrue();
     }
 
     @Test
@@ -101,7 +129,7 @@ class GraphV2DtoMapperTest {
         JsonNode nodes = jsonMapper.valueToTree(graph).get("nodes");
 
         assertThat(written(nodes, "R13").propertyNames()).containsExactlyInAnyOrder("nodeType", "id", "component",
-                "system", "median", "status", "reactionModelVersion");
+                "system", "median", "status", "reactionModelVersion", "lastObserved");
         assertThat(written(nodes, "I11").propertyNames()).containsExactlyInAnyOrder("nodeType", "id",
                 "interfaceType", "fqn", "messageType", "variant");
         assertThat(written(nodes, "I11").get("variant").isNull()).isTrue();

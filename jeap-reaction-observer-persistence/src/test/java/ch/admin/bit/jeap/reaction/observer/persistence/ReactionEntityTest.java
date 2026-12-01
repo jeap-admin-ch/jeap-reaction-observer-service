@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.time.ZonedDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ReactionEntityTest {
 
@@ -32,6 +33,20 @@ class ReactionEntityTest {
         assertThat(reaction.getTriggerId()).isEqualTo("t-1");
         assertThat(reaction.getTriggerInterface()).isEqualTo(triggerInterface);
         assertThat(reaction.getIdentifiedAt()).isEqualTo(now);
+    }
+
+    @Test
+    void shouldRejectATriggerIdWithoutATriggerInterface_andTheOtherWayRound() {
+        InterfaceEntity triggerInterface = InterfaceEntity.builder().type("event").fqn("OrderSubmitted").build();
+        var withIdOnly = ReactionEntity.builder()
+                .reactionId("r-1").component("comp").identifiedAt(ZonedDateTime.now())
+                .triggerId("event:OrderSubmitted");
+        var withInterfaceOnly = ReactionEntity.builder()
+                .reactionId("r-2").component("comp").identifiedAt(ZonedDateTime.now())
+                .triggerInterface(triggerInterface);
+
+        assertThatThrownBy(withIdOnly::build).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(withInterfaceOnly::build).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
