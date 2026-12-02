@@ -40,6 +40,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   statistics window. See "Existing data" and "Operating the service" in
   [Lineage and status](docs/architecture.md#lineage-and-status).
 
+### Dependencies
+- **ch.admin.bit.jeap:jeap-spring-boot-parent**: 41.45.1 → 41.46.0 (minor)
+
 ## [12.29.0] - 2026-12-02
 
 ### Dependencies
