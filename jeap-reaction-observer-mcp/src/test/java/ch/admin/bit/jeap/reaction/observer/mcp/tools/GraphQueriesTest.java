@@ -10,7 +10,16 @@ import ch.admin.bit.jeap.reaction.observer.mcp.tools.GraphQueries.Effects;
 import ch.admin.bit.jeap.reaction.observer.mcp.tools.GraphQueries.InterfaceMatches;
 import ch.admin.bit.jeap.reaction.observer.mcp.tools.GraphQueries.InterfaceUsage;
 import ch.admin.bit.jeap.reaction.observer.mcp.tools.GraphQueries.Subgraph;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Action;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Edge;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Graph;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Message;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Node;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Reaction;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.SemanticType;
 import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -131,6 +140,25 @@ class GraphQueriesTest {
             assertThat(step.deadEnd()).isEqualTo(GraphQueries.NO_PRODUCER_OBSERVED);
             assertThat(step.emittedBy()).isEmpty();
         });
+    }
+
+    @Test
+    void causes_stopAtTheNodeLimitAlsoWithinTheEmittersOfOneInterface() {
+        // One interface emitted by more reactions than the walk may visit
+        Message hub = new Message(1, "ch.example.HubEvent", null, SemanticType.EVENT);
+        List<Node> nodes = new ArrayList<>(List.of(hub));
+        List<Edge> edges = new ArrayList<>();
+        for (int i = 0; i < GraphQueries.MAX_WALKED_NODES + 50; i++) {
+            Reaction emitter = Reaction.builder().id(1000 + i).component("c" + i).system("s").build();
+            nodes.add(emitter);
+            edges.add(new Action(emitter, hub));
+        }
+        GraphNavigator wide = GraphNavigator.of(new Graph(nodes, edges));
+
+        Causes causes = GraphQueries.causes(wide, List.of(hub), 1, false);
+
+        assertThat(causes.truncated()).isTrue();
+        assertThat(causes.steps().getFirst().emittedBy()).hasSizeLessThan(GraphQueries.MAX_WALKED_NODES);
     }
 
     @Test

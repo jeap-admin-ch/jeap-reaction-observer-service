@@ -72,8 +72,8 @@ public class ReactionObserverMcpEnvironmentPostProcessor implements EnvironmentP
         }
         defaults.put("jeap.mcp.tools." + ReactionGraphMcpTools.GET_OBSERVER_STATUS + ".timeout", "10s");
         defaults.put("jeap.mcp.limits.max-concurrent-calls", "8");
-        // Each count tool call holds a database connection; stay well below the connection pool (10 by default)
-        // shared with the Kafka listeners, the REST API and the scheduled jobs
+        // Each call of these four tools holds a database connection: at most 8 together, of the connection pool
+        // (20 by default) shared with the Kafka listeners, the REST API and the scheduled jobs
         for (String tool : List.of(ReactionGraphMcpTools.GET_OBSERVER_STATUS,
                 ReactionCountMcpTools.GET_REACTION_FREQUENCIES, ReactionCountMcpTools.GET_RECENT_COUNTS,
                 ReactionCountMcpTools.FIND_CHANGES)) {

@@ -17,7 +17,8 @@ import java.time.OffsetDateTime;
  * @param graphWindowFrom  the first day of the statistics window the graph holds the reactions of
  * @param aggregatedDays   the first and the last day with daily counts; only on the results of tools that read
  *                         counts, null on the others and before the first aggregation
- * @param rawCountsFrom    from when the raw counts of today are kept; only on the results of tools that read them
+ * @param rawCountsFrom    from when the raw counts are complete (see RawCountWindow); only on the results of tools
+ *                         that read them
  */
 public record Source(String name, String stage, String timeZone, OffsetDateTime retrievedAt,
                      OffsetDateTime graphRefreshedAt, LocalDate graphWindowFrom, DayRange aggregatedDays,

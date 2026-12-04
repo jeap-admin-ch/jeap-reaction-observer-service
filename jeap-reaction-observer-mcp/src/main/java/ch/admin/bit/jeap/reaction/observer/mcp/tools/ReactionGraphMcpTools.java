@@ -22,7 +22,6 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -82,16 +81,18 @@ public class ReactionGraphMcpTools {
     private final ReactionFrequencyRepository frequencyRepository;
     private final ReadTransactions transactions;
     private final ToolClock clock;
+    private final RawCountWindow rawCountWindow;
 
     ReactionGraphMcpTools(GraphView graphView, SubjectResolver resolver, SourceProvider sources,
                           ReactionFrequencyRepository frequencyRepository, ReadTransactions transactions,
-                          ToolClock clock) {
+                          ToolClock clock, RawCountWindow rawCountWindow) {
         this.graphView = graphView;
         this.resolver = resolver;
         this.sources = sources;
         this.frequencyRepository = frequencyRepository;
         this.transactions = transactions;
         this.clock = clock;
+        this.rawCountWindow = rawCountWindow;
     }
 
     public record ReactionGraphResult(Source source, Subject subject, long total, int hiddenSuperseded,
@@ -302,7 +303,7 @@ public class ReactionGraphMcpTools {
                     graph (reported within the statistics window) and the last day one was counted. A component \
                     with inGraph false reported no reaction within the window - it may no longer run on this stage, \
                     or have stopped reporting. source tells the stage, when the graph was built, the days with \
-                    daily counts (aggregatedDays) and from when raw counts of today are kept (rawCountsFrom). \
+                    daily counts (aggregatedDays) and from when the raw counts are complete (rawCountsFrom). \
                     releasedReactionModelVersion is the highest reaction model version this observer supports. \
                     Use it first to learn the system and component names and the windows the count tools accept. \
                     Components are ordered by system and name.""" + PAGING,
@@ -334,7 +335,7 @@ public class ReactionGraphMcpTools {
         List<ComponentStatus> all = GraphQueries.componentStatus(navigator, data.components(), ofSubject);
         List<ComponentStatus> page = ResultPage.slice(all, first, max);
         Source source = sources.of(current.graph(), data.aggregatedDays().orElse(null),
-                data.firstRawCountDay().map(this::startOf).orElse(null));
+                clock.at(rawCountWindow.completeFrom(data.firstRawCountDay())));
         return new ObserverStatusResult(source, ObservationTypeCatalog.RELEASED.releasedModelVersion(),
                 navigator.reactions().size(), navigator.interfaces().size(), all.size(), page,
                 ResultPage.nextOffset(page.size(), all.size(), first));
@@ -342,10 +343,6 @@ public class ReactionGraphMcpTools {
 
     private record StatusData(List<IdentifiedComponent> components, Optional<DayRange> aggregatedDays,
                               Optional<LocalDate> firstRawCountDay) {
-    }
-
-    private OffsetDateTime startOf(LocalDate day) {
-        return clock.at(day.atStartOfDay(clock.zone()).toInstant());
     }
 
     private Predicate<Reaction> subjectFilter(GraphNavigator navigator, String systemName, String componentName) {

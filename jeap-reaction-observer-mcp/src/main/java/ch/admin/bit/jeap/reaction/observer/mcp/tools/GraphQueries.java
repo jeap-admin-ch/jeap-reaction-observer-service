@@ -187,6 +187,10 @@ public final class GraphQueries {
                         .filter(visible(includeSuperseded)).toList();
                 List<Emitter> entries = new ArrayList<>();
                 for (Reaction emitter : emitters) {
+                    if (walk.full()) {
+                        walk.truncated = true;
+                        break;
+                    }
                     if (!walk.visit(emitter)) {
                         continue;
                     }

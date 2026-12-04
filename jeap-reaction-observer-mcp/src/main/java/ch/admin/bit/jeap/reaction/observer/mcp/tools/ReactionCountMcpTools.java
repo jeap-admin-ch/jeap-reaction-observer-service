@@ -88,10 +88,11 @@ public class ReactionCountMcpTools {
     private final ReadTransactions transactions;
     private final McpStage stage;
     private final ToolClock clock;
+    private final RawCountWindow rawCountWindow;
 
     ReactionCountMcpTools(GraphView graphView, SubjectResolver resolver, SourceProvider sources,
                           ReactionFrequencyRepository repository, ReadTransactions transactions, McpStage stage,
-                          ToolClock clock) {
+                          ToolClock clock, RawCountWindow rawCountWindow) {
         this.graphView = graphView;
         this.resolver = resolver;
         this.sources = sources;
@@ -99,6 +100,7 @@ public class ReactionCountMcpTools {
         this.transactions = transactions;
         this.stage = stage;
         this.clock = clock;
+        this.rawCountWindow = rawCountWindow;
     }
 
     /** The reactions a count tool was asked about, as resolved. */
@@ -195,8 +197,8 @@ public class ReactionCountMcpTools {
     @McpTool(name = GET_RECENT_COUNTS, title = "Get recent counts",
             description = """
                     Returns the raw counts of reactions since from, which are not aggregated into daily counts \
-                    yet: today's, and yesterday's until early in the morning (source.rawCountsFrom tells from \
-                    when they are kept). Counts are summed into buckets of 5m, 15m or 1h, aligned to from, per \
+                    yet: today's, and yesterday's until the housekeeping of the night (source.rawCountsFrom tells \
+                    from when they are complete). Counts are summed into buckets of 5m, 15m or 1h, aligned to from, per \
                     reaction, component or system. A bucket has the count, the number of reports (one per \
                     instance and reporting interval, so a bucket with reports and a count of zero is a real zero) \
                     and the executions with an action the component could not identify. A bucket without any \
@@ -248,23 +250,21 @@ public class ReactionCountMcpTools {
                     + "'interfaceRef'.");
         }
 
-        record Read(Optional<LocalDate> firstRawDay, Optional<DayRange> aggregatedDays,
+        record Read(Instant rawCountsFrom, Optional<DayRange> aggregatedDays,
                     List<RecentReactionCount> counts) {
         }
         Read read = transactions.read(() -> {
-            Optional<LocalDate> firstRawDay = repository.firstRawCountDay();
-            Instant kept = firstRawDay.map(day -> day.atStartOfDay(clock.zone()).toInstant()).orElse(now);
+            Instant kept = rawCountWindow.completeFrom(repository.firstRawCountDay());
             if (start.isBefore(kept)) {
-                throw new McpToolException(WINDOW_NOT_AVAILABLE, ("Raw counts are kept from %s only. Use %s for "
-                        + "the days before.").formatted(clock.at(kept), GET_REACTION_FREQUENCIES));
+                throw new McpToolException(WINDOW_NOT_AVAILABLE, ("Raw counts are complete from %s only. Use %s "
+                        + "for the days before.").formatted(clock.at(kept), GET_REACTION_FREQUENCIES));
             }
-            return new Read(firstRawDay, repository.aggregatedDays(),
+            return new Read(kept, repository.aggregatedDays(),
                     repository.recentCounts(start, end, size, filter.repositoryFilter()));
         });
         List<RecentEntry> entries = CountQueries.recent(navigator, read.counts(), by, size, end, now, clock::at);
         List<RecentEntry> page = ResultPage.slice(entries, first, max);
-        OffsetDateTime rawFrom = read.firstRawDay().map(day -> clock.at(day.atStartOfDay(clock.zone()).toInstant()))
-                .orElse(null);
+        OffsetDateTime rawFrom = clock.at(read.rawCountsFrom());
         return new RecentResult(sources.of(current.graph(), read.aggregatedDays().orElse(null), rawFrom),
                 new RecentQuery(stageName, clock.at(start), clock.at(end), label(size), by.name(), filter.echo()),
                 entries.size(), page, ResultPage.nextOffset(page.size(), entries.size(), first));

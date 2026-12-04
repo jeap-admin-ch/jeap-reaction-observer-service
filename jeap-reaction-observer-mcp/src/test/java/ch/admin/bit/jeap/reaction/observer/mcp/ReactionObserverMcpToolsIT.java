@@ -40,6 +40,7 @@ class ReactionObserverMcpToolsIT extends McpIntegrationTestBase {
 
     private final JsonMapper json = JsonMapper.builder().build();
     private final LocalDate today = LocalDate.now();
+    private ZonedDateTime rawCountStart;
 
     @Autowired
     private McpTestTokens tokens;
@@ -73,6 +74,7 @@ class ReactionObserverMcpToolsIT extends McpIntegrationTestBase {
             aggregated(BILLING_REACTION, "billing-service", today.minusDays(daysAgo), daysAgo > 5 ? 5 : 0);
         }
         ZonedDateTime start = ZonedDateTime.now().truncatedTo(ChronoUnit.HOURS).minusHours(1);
+        rawCountStart = start;
         jdbc.update("INSERT INTO observed_reaction (id, reaction_fk, idempotence_id, timeframe_start, timeframe_end, "
                         + "observation_date, count) VALUES (4001, ?, 'idempotence-1', ?, ?, ?, 3)",
                 ORDER_REACTION, start.toOffsetDateTime(), start.plusMinutes(5).toOffsetDateTime(),
@@ -160,7 +162,8 @@ class ReactionObserverMcpToolsIT extends McpIntegrationTestBase {
     @Test
     void getRecentCounts() {
         JsonNode result = call(ReactionCountMcpTools.GET_RECENT_COUNTS, Map.of("stage", "dev",
-                "from", OffsetDateTime.now().truncatedTo(ChronoUnit.HOURS).minusHours(2).toString(),
+                // from the seeded count: with the housekeeping off, the oldest stored day is complete
+                "from", rawCountStart.toOffsetDateTime().toString(),
                 "component", "order-service", "bucket", "1h"));
 
         assertThat(result.at("/entries/0/key").asString()).isEqualTo("R" + ORDER_REACTION);

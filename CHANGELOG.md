@@ -15,6 +15,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   [MCP server](docs/mcp.md).
 
 ### Changed
+- The default connection pool size (`spring.datasource.hikari.maximum-pool-size`) is 20 instead of 10, so that the
+  MCP tools can hold up to 8 connections without starving the Kafka listeners, the REST API and the scheduled jobs.
+  An instance that sets its own pool size is not affected.
 - New indexes on the daily counts by reaction and day, for the count queries.
 - Some internal Java types changed: `GraphHolder` implements the new domain interface `ReactionGraphSource`.
 

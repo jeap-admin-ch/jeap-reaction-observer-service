@@ -46,7 +46,7 @@ read-only.
   The graph tools leave such reactions out unless `includeSuperseded` is `true`, and say how many they left out.
 - **`source`.** Every result carries a `source` with the server name, the stage, the time zone of the days, when the
   result was produced, when the graph was built and the first day of its window, and - for the count tools - the
-  days with daily counts (`aggregatedDays`) and from when raw counts are kept (`rawCountsFrom`).
+  days with daily counts (`aggregatedDays`) and from when the raw counts are complete (`rawCountsFrom`).
 - **Paging.** Results with lists carry `total` and `nextOffset`; while `nextOffset` is set, calling again with
   `offset = nextOffset` returns the next page.
 
@@ -153,11 +153,16 @@ reactions).
 | `system`, `component`, `reaction`, `interfaceRef`, `interfaceType` | at least one | Filters, combined with AND                                                     |
 | `offset`, `limit`                                                  | no           | Paging, `limit` `1`-`100`, default `20`                                        |
 
-The raw counts are kept for today, and for yesterday until the housekeeping of the night; `from` must not lie before
-`source.rawCountsFrom`. A bucket has the count, the number of reports (one per instance and reporting interval, so
-reports with a count of zero are a real zero) and the executions with an action the component could not identify. A
-bucket without any report is left out; one that is not complete yet is `partial`. `lastReportAt` and `lastCountedAt`
-tell when the component last reported the reaction and when it was last counted above zero.
+The raw counts are kept for today, and for yesterday until the housekeeping of the night
+(`jeap.reaction.observer.service.housekeeping-observed-reactions-cron-expression`). That job may stop at its maximum
+number of deletions and leave a day partly deleted, so the window starts at what the job keeps complete rather than at
+the oldest count stored: the start of yesterday until the job's first run today, the start of today after it, and the
+oldest stored day when the job is switched off. `from` must not lie before that (`source.rawCountsFrom`); on a stage
+without any raw count, a window from then on is simply empty. A bucket has the count, the number of reports (one per
+instance and reporting interval, so reports with a count of zero are a real zero) and the executions with an action
+the component could not identify. A bucket without any report is left out; one that is not complete yet is `partial`.
+`lastReportAt` and `lastCountedAt` tell when the component last reported the reaction and when it was last counted
+above zero.
 
 ### `find_changes`
 
@@ -266,8 +271,9 @@ The module contributes the following defaults with the lowest precedence; an ins
 `spring.ai.mcp.server.name` is also returned as `source.name`; give it a name per stage if agents connect to several
 stages. The database reads of a call run in one read-only transaction whose timeout - `query-timeout-seconds` - the
 database applies as statement timeout, so that a slow query is cancelled rather than left running after the call
-timed out. The concurrency limits keep the count tools well below the connection pool shared with the Kafka
-listeners, the REST API and the scheduled jobs.
+timed out. The concurrency limits let the tools that read the database hold at most 8 connections together, of the
+connection pool (`spring.datasource.hikari.maximum-pool-size`, 20 by default) shared with the Kafka listeners, the
+REST API and the scheduled jobs. An instance that lowers the pool should lower the limits with it.
 
 ## Connecting a client
 

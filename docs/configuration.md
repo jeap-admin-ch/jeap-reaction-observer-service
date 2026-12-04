@@ -58,7 +58,7 @@ The web module also ships these operational defaults in `reactionObserverDefault
 | `spring.jpa.open-in-view` | `false` |
 | `spring.jpa.hibernate.ddl-auto` | `validate` |
 | `spring.datasource.type` | `com.zaxxer.hikari.HikariDataSource` |
-| `spring.datasource.hikari.maximum-pool-size` | `10` |
+| `spring.datasource.hikari.maximum-pool-size` | `20` |
 | `spring.flyway.enabled` | `true` |
 | `spring.flyway.locations` | `classpath:db/migration/common` |
 | `jeap.swagger.status` | `OPEN` |
