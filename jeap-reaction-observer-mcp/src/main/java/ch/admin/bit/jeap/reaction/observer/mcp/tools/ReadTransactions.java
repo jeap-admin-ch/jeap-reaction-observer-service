@@ -11,7 +11,8 @@ import java.util.function.Supplier;
  * Runs the database reads of a tool call in one read-only transaction with a timeout. The transaction timeout
  * becomes the statement timeout of the queries, so the database cancels a slow query itself instead of letting it
  * run on, holding its connection, after the MCP starter has given up on the call at the tool timeout. Keep it below
- * the tool timeouts ({@code jeap.mcp.tools.<name>.timeout}).
+ * the tool timeouts ({@code jeap.mcp.tools.<name>.timeout}). {@code ReactionObserverMcpQueryTimeoutIT} verifies this
+ * with the transaction manager and the driver of the service.
  */
 @Component
 class ReadTransactions {
