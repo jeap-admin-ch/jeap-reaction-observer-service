@@ -42,6 +42,11 @@ jeap-reaction-observer-web/                              # Spring Boot applicati
   src/main/resources/
     reactionObserverDefaultProperties.properties         # Default service properties
     application-localtest.yml                            # Local profile using Postgres + Kafka from docker-compose
+jeap-reaction-observer-mcp/                              # Optional MCP server: tools for AI agents over the graph and counts
+  src/main/java/ch/admin/bit/jeap/reaction/observer/mcp/tools/
+    ReactionGraphMcpTools.java                           # Graph tools: reaction graph, interfaces, causes, reactions, status
+    ReactionCountMcpTools.java                           # Count tools: frequencies, recent counts, changes
+    GraphQueries.java, CountQueries.java                 # The answers, free of MCP and Spring
 jeap-reaction-observer-service-test/                     # Shared Avro event builders and test models for consumers/tests
 jeap-reaction-observer-service-instance/                 # POM-only parent packaging the runnable service instance
 Docker/ and root files: docker/docker-compose.yml, Jenkinsfile, CHANGELOG.md, publiccode.yml, LICENSE
@@ -80,7 +85,7 @@ the documentation index in the README.
 ## Versioning
 
 - Semantic Versioning; all changes documented in [CHANGELOG.md](./CHANGELOG.md) (Keep a Changelog format).
-- The Java types of the domain, Kafka, Micrometer, persistence and web modules are internal (see [docs/architecture.md](docs/architecture.md#modules)): an incompatible change to them needs no major version, but a line in the changelog that names it.
+- The Java types of the domain, Kafka, Micrometer, persistence, web and MCP modules are internal (see [docs/architecture.md](docs/architecture.md#modules)): an incompatible change to them needs no major version, but a line in the changelog that names it.
 - `setPomVersions.sh` updates the version across all module POMs.
 - When working on a feature branch, increase the version to `x.y.z-SNAPSHOT` in the POMs.
 - Always keep the -SNAPSHOT postfix in the POMs, CI will remove it when releasing a version. Do not use the SNAPSHOT postfix in other places (CHANGELOG, publiccode.yml etc.)

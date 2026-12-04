@@ -58,8 +58,9 @@ public class ScheduledTasksService {
     }
 
     public void refreshReactionGraphInternal() {
-        Graph graph = graphBuilder.buildGraph(LocalDate.now().minusDays(properties.getStatisticsPeriodInDays()));
-        graphHolder.setGraph(graph);
+        LocalDate windowFrom = LocalDate.now().minusDays(properties.getStatisticsPeriodInDays());
+        Graph graph = graphBuilder.buildGraph(windowFrom);
+        graphHolder.setGraph(graph, windowFrom);
     }
 
     @Timed("reaction_observer_service_aggregate_data")

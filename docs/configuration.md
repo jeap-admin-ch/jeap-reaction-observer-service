@@ -35,6 +35,17 @@ users or password properties are required or supported.
 The role carries **no tenant part**; see [REST API](rest-api.md) for why, and for the CSRF behaviour of the
 API.
 
+## MCP server
+
+Only with the optional module `jeap-reaction-observer-mcp`; see [MCP server](mcp.md#setting-up-an-instance) for the
+defaults it contributes.
+
+| Property                                           | Required | Default / example                                 | Purpose                                                                     |
+|----------------------------------------------------|----------|---------------------------------------------------|-----------------------------------------------------------------------------|
+| `jeap.reaction.observer.mcp.stage`                 | **yes**  | `PROD`                                            | The stage the instance observes; the count tools only answer for this stage |
+| `jeap.mcp.security.resource-uri`                   | **yes**  | `https://reaction-observer.example.ch/<path>/mcp` | The external URL of the MCP endpoint, including the servlet context path    |
+| `jeap.reaction.observer.mcp.query-timeout-seconds` | no       | `8`                                               | Statement timeout of the database reads of a tool call                      |
+
 ## Spring Boot defaults shipped by the web module
 
 The web module also ships these operational defaults in `reactionObserverDefaultProperties.properties`:
@@ -89,4 +100,5 @@ lock would leave every instance but the one that won it serving the graph it bui
 - [Getting started](getting-started.md)
 - [Architecture](architecture.md)
 - [REST API](rest-api.md)
+- [MCP server](mcp.md)
 - [Testing and local development](testing.md)

@@ -1,0 +1,48 @@
+# Runs like an instance: under a context path, so the MCP endpoint is /reaction-observer/mcp.
+server:
+  servlet:
+    context-path: /reaction-observer
+spring:
+  application:
+    name: reaction-observer-mcp-test
+  autoconfigure:
+    # Test the real authentication instead of the permit-all chain of the jEAP security test starter
+    exclude: ch.admin.bit.jeap.security.test.resource.configuration.PermitAllWebSecurityConfiguration
+  flyway:
+    enabled: true
+    clean-disabled: false
+  main:
+    banner-mode: off
+
+jeap:
+  security:
+    oauth2:
+      resourceserver:
+        system-name: reactionobserver
+        authorization-server:
+          # The issuer of the tokens of jeap-spring-boot-mcp-starter-test; the JWK set URI is set per test class
+          issuer: http://localhost/auth
+  mcp:
+    security:
+      resource-uri: http://localhost/reaction-observer/mcp
+  reaction:
+    observer:
+      mcp:
+        stage: dev
+      service:
+        kafka:
+          reaction-identified-topic: reaction-identified
+          reactions-observed-topic: reactions-observed
+        statistics-period-in-days: 30
+        # The tests seed the counts and refresh the graph themselves
+        data-aggregation-cron-expression: "-"
+        housekeeping-observed-reactions-cron-expression: "-"
+        housekeeping-aggregated-data-cron-expression: "-"
+        graph-refresh-cron-expression: "-"
+
+logging:
+  level:
+    ch.admin.bit.jeap.reaction.observer: INFO
+    org: WARN
+    kafka: ERROR
+    state.change.logger: WARN

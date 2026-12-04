@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.1.0] - 2026-12-04
+
+### Added
+- New optional module `jeap-reaction-observer-mcp`: an MCP server that lets AI agents read the reaction graph of the
+  stage (`get_reaction_graph`, `find_interfaces`, `find_causes`, `find_reactions`, `get_observer_status`) and how
+  often reactions occurred (`get_reaction_frequencies`, `get_recent_counts`, `find_changes`). An instance adds the
+  module and sets `jeap.reaction.observer.mcp.stage` and `jeap.mcp.security.resource-uri`. See
+  [MCP server](docs/mcp.md).
+
+### Changed
+- New indexes on the daily counts by reaction and day, for the count queries.
+- Some internal Java types changed: `GraphHolder` implements the new domain interface `ReactionGraphSource`.
+
 ## [13.0.0] - 2026-12-03
 
 ### Dependencies

@@ -1,11 +1,15 @@
 package ch.admin.bit.jeap.reaction.observer.web;
 
 
+import ch.admin.bit.jeap.reaction.observer.domain.CurrentReactionGraph;
+import ch.admin.bit.jeap.reaction.observer.domain.ReactionGraphSource;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Graph;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -16,7 +20,7 @@ import java.util.List;
  */
 @Component
 @RequiredArgsConstructor
-public class GraphHolder {
+public class GraphHolder implements ReactionGraphSource {
 
     private final GraphSnapshotFactory snapshotFactory;
 
@@ -44,9 +48,29 @@ public class GraphHolder {
         return snapshot.fullGraph();
     }
 
+    /**
+     * The graph with when it was built and the first day of its window, for the readers besides the REST API.
+     * Replaced together with the snapshot, as one object of its own, so a reader sees one graph.
+     */
+    private volatile CurrentReactionGraph current = CurrentReactionGraph.empty();
+
     /** Replaces the graph, and with it every fingerprint derived from it. */
     public void setGraph(Graph graph) {
+        setGraph(graph, null);
+    }
+
+    /**
+     * Replaces the graph built for the statistics window starting on {@code windowFrom}, and with it every
+     * fingerprint derived from it.
+     */
+    public void setGraph(Graph graph, LocalDate windowFrom) {
         this.snapshot = snapshotFactory.of(graph);
+        this.current = new CurrentReactionGraph(snapshot.fullGraph(), Instant.now(), windowFrom);
+    }
+
+    @Override
+    public CurrentReactionGraph current() {
+        return current;
     }
 
     public GraphSnapshot getSnapshot() {

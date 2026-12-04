@@ -47,4 +47,9 @@ class PersistenceAutoConfiguration {
     ComponentRepositoryImpl componentRepository(JdbcTemplate jdbcTemplate) {
         return new ComponentRepositoryImpl(jdbcTemplate);
     }
+
+    @Bean
+    ReactionFrequencyRepositoryImpl reactionFrequencyRepository(JdbcTemplate jdbcTemplate) {
+        return new ReactionFrequencyRepositoryImpl(jdbcTemplate);
+    }
 }

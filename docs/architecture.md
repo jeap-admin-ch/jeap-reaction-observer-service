@@ -36,10 +36,11 @@ for example ArchRepo"]
 | `jeap-reaction-observer-micrometer` | The metrics the domain defines, as Micrometer counters on the registry of the application |
 | `jeap-reaction-observer-persistence` | JPA entities, JDBC/JPA repository implementations, Flyway migrations |
 | `jeap-reaction-observer-web` | Spring Boot application, HTTP API, in-memory graph snapshot, scheduling, security, OpenAPI |
+| `jeap-reaction-observer-mcp` | Optional MCP server: tools for AI agents over the graph and the counts (see [MCP server](mcp.md)) |
 | `jeap-reaction-observer-service-test` | Shared event builders and test model objects for integration tests and consumers |
 | `jeap-reaction-observer-service-instance` | POM-only packaging module for downstream service instances |
 
-The Java types of the domain, Kafka, Micrometer, persistence and web modules are internal: they are how the modules work with
+The Java types of the domain, Kafka, Micrometer, persistence, web and MCP modules are internal: they are how the modules work with
 each other, and they can change incompatibly with a minor version. The changelog names such a change. A service
 instance and the consumers of the service build on what the other pages describe: the REST API, the consumed
 events, the configuration properties, the metrics, the builders of `jeap-reaction-observer-service-test` with the
@@ -354,9 +355,15 @@ each over the representation its version serves.
 The repository also exposes supporting lookup/statistics endpoints for known systems, known components, and the last
 observation date per component. This API shape matches the service's role as an internal source for system-behaviour tooling.
 
+The optional [MCP server](mcp.md) reads the same graph: `GraphHolder` hands the full graph to it through the domain
+interface `ReactionGraphSource`, together with when it was built and the first day of its window, so that the MCP
+module does not depend on the web module. Its count tools read the daily aggregates and the raw counts directly, through
+`ReactionFrequencyRepository`.
+
 ## Related
 
 - [Getting started](getting-started.md)
 - [Configuration reference](configuration.md)
 - [REST API](rest-api.md)
+- [MCP server](mcp.md)
 - Producer-side library docs: [jEAP Reaction Observer library](https://jeap-admin-ch.github.io/docs/building-blocks/libraries/jeap-reaction-observer/getting-started)

@@ -1,0 +1,131 @@
+package ch.admin.bit.jeap.reaction.observer.mcp.tools;
+
+import ch.admin.bit.jeap.mcp.McpToolException;
+
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.stream.Collectors;
+
+import static ch.admin.bit.jeap.reaction.observer.mcp.tools.ToolErrorCodes.INVALID_PARAMETER;
+
+/**
+ * Validation of the tool parameters. Values are trimmed; blank optional values count as absent.
+ */
+final class ToolParameters {
+
+    /**
+     * Long enough for the FQN of an interface, which can be up to 1024 characters long, and still bounded.
+     */
+    static final int MAX_LENGTH = 1024;
+
+    private ToolParameters() {
+    }
+
+    static String required(String parameter, String value) {
+        String trimmed = trimToNull(value);
+        if (trimmed == null) {
+            throw invalid("Parameter '%s' is required and must not be blank.".formatted(parameter));
+        }
+        return checked(parameter, trimmed);
+    }
+
+    static String optional(String parameter, String value) {
+        String trimmed = trimToNull(value);
+        return trimmed == null ? null : checked(parameter, trimmed);
+    }
+
+    static long offset(Integer value) {
+        if (value == null) {
+            return 0;
+        }
+        if (value < 0) {
+            throw invalid("Parameter 'offset' must not be negative.");
+        }
+        return value;
+    }
+
+    static int limit(Integer value, int defaultLimit, int maxLimit) {
+        return range("limit", value, defaultLimit, 1, maxLimit);
+    }
+
+    static int range(String parameter, Integer value, int defaultValue, int min, int max) {
+        if (value == null) {
+            return defaultValue;
+        }
+        if (value < min || value > max) {
+            throw invalid("Parameter '%s' must be between %d and %d.".formatted(parameter, min, max));
+        }
+        return value;
+    }
+
+    static boolean flag(Boolean value, boolean defaultValue) {
+        return value == null ? defaultValue : value;
+    }
+
+    static LocalDate date(String parameter, String value) {
+        String text = required(parameter, value);
+        try {
+            return LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            throw invalid("Parameter '%s' must be a date like 2026-12-01.".formatted(parameter));
+        }
+    }
+
+    static OffsetDateTime timestamp(String parameter, String value) {
+        String text = optional(parameter, value);
+        if (text == null) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(text);
+        } catch (DateTimeParseException e) {
+            throw invalid("Parameter '%s' must be a timestamp with offset like 2026-12-01T08:00:00+01:00."
+                    .formatted(parameter));
+        }
+    }
+
+    /** The constant of the enum named by the value, ignoring case; the default when the value is absent. */
+    static <E extends Enum<E>> E choice(String parameter, String value, Class<E> type, E defaultValue) {
+        String text = optional(parameter, value);
+        if (text == null) {
+            if (defaultValue == null) {
+                throw invalid("Parameter '%s' is required, one of %s.".formatted(parameter, names(type)));
+            }
+            return defaultValue;
+        }
+        try {
+            return Enum.valueOf(type, text.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw invalid("Parameter '%s' must be one of %s.".formatted(parameter, names(type)));
+        }
+    }
+
+    static McpToolException invalid(String message) {
+        return new McpToolException(INVALID_PARAMETER, message);
+    }
+
+    private static String names(Class<? extends Enum<?>> type) {
+        return Arrays.stream(type.getEnumConstants()).map(Enum::name).collect(Collectors.joining(", "));
+    }
+
+    private static String checked(String parameter, String value) {
+        if (value.length() > MAX_LENGTH) {
+            throw invalid("Parameter '%s' must not be longer than %d characters.".formatted(parameter, MAX_LENGTH));
+        }
+        if (value.chars().anyMatch(Character::isISOControl)) {
+            throw invalid("Parameter '%s' must not contain control characters.".formatted(parameter));
+        }
+        return value;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.strip();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+}
