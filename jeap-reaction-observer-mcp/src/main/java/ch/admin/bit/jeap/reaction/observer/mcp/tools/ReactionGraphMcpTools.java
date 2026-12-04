@@ -323,7 +323,7 @@ public class ReactionGraphMcpTools {
         GraphView.Indexed current = graphView.current();
         GraphNavigator navigator = current.navigator();
         StatusData data = transactions.read(() -> new StatusData(frequencyRepository.identifiedComponents(),
-                frequencyRepository.aggregatedDays(), frequencyRepository.firstRawCountDay()));
+                clock.daysOver(frequencyRepository.aggregatedDays()), frequencyRepository.firstRawCountDay()));
         Predicate<Reaction> ofSubject = null;
         if (systemName != null) {
             ofSubject = SubjectResolver.ofSystem(systemName);

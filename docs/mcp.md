@@ -124,7 +124,9 @@ each node once and stop after 300 nodes with `truncated: true`.
 | `offset`, `limit`                                                  | no       | Paging, `limit` `1`-`200`, default `50`                   |
 
 There is no default window: the window must lie within the days with daily counts (`source.aggregatedDays`), which
-end yesterday; otherwise the call fails with `WINDOW_NOT_AVAILABLE`. Today's counts are in `get_recent_counts`.
+end yesterday; otherwise the call fails with `WINDOW_NOT_AVAILABLE`. Today's counts are in `get_recent_counts`. This
+holds even when the aggregation of today has been triggered by hand: no tool reads the count of a day that is not over
+as that of a whole day.
 
 A day without a count is not a day with zero executions. Every entry therefore tells on how many days it was
 

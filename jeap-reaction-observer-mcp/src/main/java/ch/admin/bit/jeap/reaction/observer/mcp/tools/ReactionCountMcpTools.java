@@ -180,7 +180,7 @@ public class ReactionCountMcpTools {
         record Read(Optional<DayRange> aggregatedDays, Set<LocalDate> dates, List<DailyReactionCount> counts) {
         }
         Read read = transactions.read(() -> {
-            Optional<DayRange> aggregatedDays = repository.aggregatedDays();
+            Optional<DayRange> aggregatedDays = clock.daysOver(repository.aggregatedDays());
             requireWithin(aggregatedDays, fromDay, toDay);
             return new Read(aggregatedDays, repository.aggregatedDates(fromDay, toDay),
                     repository.dailyCounts(fromDay, toDay, filter.repositoryFilter()));
@@ -259,7 +259,7 @@ public class ReactionCountMcpTools {
                 throw new McpToolException(WINDOW_NOT_AVAILABLE, ("Raw counts are complete from %s only. Use %s "
                         + "for the days before.").formatted(clock.at(kept), GET_REACTION_FREQUENCIES));
             }
-            return new Read(kept, repository.aggregatedDays(),
+            return new Read(kept, clock.daysOver(repository.aggregatedDays()),
                     repository.recentCounts(start, end, size, filter.repositoryFilter()));
         });
         List<RecentEntry> entries = CountQueries.recent(navigator, read.counts(), by, size, end, now, clock::at);
@@ -326,7 +326,7 @@ public class ReactionCountMcpTools {
                     Map<Long, Instant> identifiedAt) {
         }
         Read read = transactions.read(() -> {
-            Optional<DayRange> aggregated = repository.aggregatedDays();
+            Optional<DayRange> aggregated = clock.daysOver(repository.aggregatedDays());
             DayRange days = aggregated.filter(range -> sinceDay.isAfter(range.from()) && !sinceDay.isAfter(range.to()))
                     .orElseThrow(() -> new McpToolException(WINDOW_NOT_AVAILABLE, ("'since' must lie after the "
                             + "first and on or before the last day with daily counts, %s.")
