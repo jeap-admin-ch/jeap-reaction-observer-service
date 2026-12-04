@@ -97,6 +97,14 @@ class GraphQueriesTest {
     }
 
     @Test
+    void interfaces_ofASubjectLeaveOutItsSupersededReactions() {
+        InterfaceMatches matches = GraphQueries.interfaces(navigator, null, null,
+                reaction -> reaction.id() == TestGraph.R4.id(), 0, 10);
+
+        assertThat(matches.total()).isZero();
+    }
+
+    @Test
     void causes_walkBackToAReactionWithoutTrigger() {
         Causes causes = GraphQueries.causesOf(navigator, R2, 3, false);
 

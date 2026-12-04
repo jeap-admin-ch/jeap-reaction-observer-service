@@ -59,6 +59,9 @@ public final class CountQueries {
     static final String DUPLICATE_AGGREGATION = "DUPLICATE_AGGREGATION";
     static final String MODEL_VERSION_CHANGED = "MODEL_VERSION_CHANGED";
 
+    // The key of a group: null when grouped by system, for the reactions of components that report no system
+    private static final Comparator<String> KEYS = Comparator.nullsLast(Comparator.naturalOrder());
+
     // ---------------------------------------------------------------------------------------------------------------
     // get_reaction_frequencies
     // ---------------------------------------------------------------------------------------------------------------
@@ -99,7 +102,7 @@ public final class CountQueries {
                     groupBy));
         }
         entries.sort(Comparator.comparingDouble(FrequencyEntry::value).reversed()
-                .thenComparing(FrequencyEntry::key));
+                .thenComparing(FrequencyEntry::key, KEYS));
 
         List<LocalDate> missingDays = from.datesUntil(to.plusDays(1))
                 .filter(day -> !aggregatedDates.contains(day))
@@ -257,7 +260,7 @@ public final class CountQueries {
             entries.add(new RecentEntry(group.getKey(), reaction, groupBy == GroupBy.SYSTEM ? null : any.component(),
                     any.system(), reactionIds.size(), total, at.apply(lastReport), at.apply(lastCounted), buckets));
         }
-        entries.sort(Comparator.comparingLong(RecentEntry::total).reversed().thenComparing(RecentEntry::key));
+        entries.sort(Comparator.comparingLong(RecentEntry::total).reversed().thenComparing(RecentEntry::key, KEYS));
         return entries;
     }
 

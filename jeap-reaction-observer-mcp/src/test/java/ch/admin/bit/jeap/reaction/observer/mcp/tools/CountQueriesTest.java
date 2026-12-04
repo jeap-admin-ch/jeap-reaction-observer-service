@@ -96,6 +96,32 @@ class CountQueriesTest {
     }
 
     @Test
+    void frequencies_groupBySystemKeepsReactionsWithoutSystem() {
+        List<DailyReactionCount> counts = List.of(
+                new DailyReactionCount(12, "billing-service", null, D1, 4, 1, 1),
+                new DailyReactionCount(11, "order-service", "orders", D1, 4, 1, 1));
+
+        Frequencies frequencies = CountQueries.frequencies(navigator, counts, new TreeSet<>(List.of(D1)), D1, D1,
+                Aggregation.SUM, GroupBy.SYSTEM);
+
+        assertThat(frequencies.entries()).extracting(CountQueries.FrequencyEntry::key).containsExactly("orders", null);
+    }
+
+    @Test
+    void recent_groupBySystemKeepsReactionsWithoutSystem() {
+        Instant start = Instant.parse("2026-12-04T08:00:00Z");
+        Instant end = start.plus(Duration.ofMinutes(5));
+        List<RecentReactionCount> counts = List.of(
+                new RecentReactionCount(12, "billing-service", null, start, 2, 1, 0, end, end),
+                new RecentReactionCount(11, "order-service", "orders", start, 2, 1, 0, end, end));
+
+        List<RecentEntry> entries = CountQueries.recent(navigator, counts, GroupBy.SYSTEM, Duration.ofMinutes(15),
+                start.plus(Duration.ofHours(1)), start.plus(Duration.ofHours(1)), UTC);
+
+        assertThat(entries).extracting(RecentEntry::key).containsExactly("orders", null);
+    }
+
+    @Test
     void frequencies_warnOfAChangedModelVersion() {
         List<DailyReactionCount> counts = List.of(
                 new DailyReactionCount(11, "order-service", "orders", D1, 4, 1, 1),

@@ -124,9 +124,12 @@ public final class GraphQueries {
                 && message.messageType().toLowerCase(Locale.ROOT).contains(needle);
     }
 
+    // Like the usage, only by reactions that are not superseded: otherwise an interface would be listed for a subject
+    // with none of its reactions
     private static boolean usedBy(GraphNavigator navigator, Interface iface, Predicate<Reaction> ofSubject) {
-        return navigator.triggeredBy(iface).stream().anyMatch(ofSubject)
-                || navigator.emittedBy(iface).stream().anyMatch(ofSubject);
+        Predicate<Reaction> shown = visible(false).and(ofSubject);
+        return navigator.triggeredBy(iface).stream().anyMatch(shown)
+                || navigator.emittedBy(iface).stream().anyMatch(shown);
     }
 
     private static InterfaceUsage usage(GraphNavigator navigator, Interface iface) {

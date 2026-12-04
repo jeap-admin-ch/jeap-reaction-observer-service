@@ -175,21 +175,22 @@ public class ReactionCountMcpTools {
 
         GraphView.Indexed current = graphView.current();
         GraphNavigator navigator = current.navigator();
-        Filter filter = filter(navigator, system, component, reaction, interfaceRef, interfaceType);
 
-        record Read(Optional<DayRange> aggregatedDays, Set<LocalDate> dates, List<DailyReactionCount> counts) {
+        record Read(Filter filter, Optional<DayRange> aggregatedDays, Set<LocalDate> dates,
+                    List<DailyReactionCount> counts) {
         }
         Read read = transactions.read(() -> {
+            Filter filter = filter(navigator, system, component, reaction, interfaceRef, interfaceType);
             Optional<DayRange> aggregatedDays = clock.daysOver(repository.aggregatedDays());
             requireWithin(aggregatedDays, fromDay, toDay);
-            return new Read(aggregatedDays, repository.aggregatedDates(fromDay, toDay),
+            return new Read(filter, aggregatedDays, repository.aggregatedDates(fromDay, toDay),
                     repository.dailyCounts(fromDay, toDay, filter.repositoryFilter()));
         });
         Frequencies frequencies = CountQueries.frequencies(navigator, read.counts(), new TreeSet<>(read.dates()),
                 fromDay, toDay, how, by);
         List<FrequencyEntry> page = ResultPage.slice(frequencies.entries(), first, max);
         return new FrequencyResult(sources.of(current.graph(), read.aggregatedDays().orElse(null), null),
-                new FrequencyQuery(stageName, fromDay, toDay, how.name(), by.name(), filter.echo()),
+                new FrequencyQuery(stageName, fromDay, toDay, how.name(), by.name(), read.filter().echo()),
                 frequencies.missingDays(), frequencies.caveats(), frequencies.entries().size(), page,
                 ResultPage.nextOffset(page.size(), frequencies.entries().size(), first));
     }
@@ -244,29 +245,30 @@ public class ReactionCountMcpTools {
 
         GraphView.Indexed current = graphView.current();
         GraphNavigator navigator = current.navigator();
-        Filter filter = filter(navigator, system, component, reaction, interfaceRef, interfaceType);
-        if (filter.isEmpty()) {
-            throw ToolParameters.invalid("Pass at least one of 'system', 'component', 'reaction' and "
-                    + "'interfaceRef'.");
-        }
 
-        record Read(Instant rawCountsFrom, Optional<DayRange> aggregatedDays,
+        record Read(Filter filter, Instant rawCountsFrom, Optional<DayRange> aggregatedDays,
                     List<RecentReactionCount> counts) {
         }
         Read read = transactions.read(() -> {
+            Filter filter = filter(navigator, system, component, reaction, interfaceRef, interfaceType);
+            if (filter.isEmpty()) {
+                throw ToolParameters.invalid("Pass at least one of 'system', 'component', 'reaction' and "
+                        + "'interfaceRef'.");
+            }
             Instant kept = rawCountWindow.completeFrom(repository.firstRawCountDay());
             if (start.isBefore(kept)) {
                 throw new McpToolException(WINDOW_NOT_AVAILABLE, ("Raw counts are complete from %s only. Use %s "
                         + "for the days before.").formatted(clock.at(kept), GET_REACTION_FREQUENCIES));
             }
-            return new Read(kept, clock.daysOver(repository.aggregatedDays()),
+            return new Read(filter, kept, clock.daysOver(repository.aggregatedDays()),
                     repository.recentCounts(start, end, size, filter.repositoryFilter()));
         });
         List<RecentEntry> entries = CountQueries.recent(navigator, read.counts(), by, size, end, now, clock::at);
         List<RecentEntry> page = ResultPage.slice(entries, first, max);
         OffsetDateTime rawFrom = clock.at(read.rawCountsFrom());
         return new RecentResult(sources.of(current.graph(), read.aggregatedDays().orElse(null), rawFrom),
-                new RecentQuery(stageName, clock.at(start), clock.at(end), label(size), by.name(), filter.echo()),
+                new RecentQuery(stageName, clock.at(start), clock.at(end), label(size), by.name(),
+                        read.filter().echo()),
                 entries.size(), page, ResultPage.nextOffset(page.size(), entries.size(), first));
     }
 
@@ -319,13 +321,13 @@ public class ReactionCountMcpTools {
 
         GraphView.Indexed current = graphView.current();
         GraphNavigator navigator = current.navigator();
-        Filter filter = filter(navigator, system, component, null, null, null);
         Instant startOfSince = sinceDay.atStartOfDay(clock.zone()).toInstant();
 
-        record Read(DayRange aggregatedDays, List<DailyReactionCount> counts, Set<String> reportingSince,
-                    Map<Long, Instant> identifiedAt) {
+        record Read(Filter filter, DayRange aggregatedDays, List<DailyReactionCount> counts,
+                    Set<String> reportingSince, Map<Long, Instant> identifiedAt) {
         }
         Read read = transactions.read(() -> {
+            Filter filter = filter(navigator, system, component, null, null, null);
             Optional<DayRange> aggregated = clock.daysOver(repository.aggregatedDays());
             DayRange days = aggregated.filter(range -> sinceDay.isAfter(range.from()) && !sinceDay.isAfter(range.to()))
                     .orElseThrow(() -> new McpToolException(WINDOW_NOT_AVAILABLE, ("'since' must lie after the "
@@ -334,7 +336,7 @@ public class ReactionCountMcpTools {
             List<DailyReactionCount> counts = repository.dailyCounts(days.from(), days.to(),
                     filter.repositoryFilter());
             Set<Long> starting = CountQueries.firstCountedSince(counts, sinceDay);
-            return new Read(days, counts, repository.componentsReportedOnOrAfter(sinceDay),
+            return new Read(filter, days, counts, repository.componentsReportedOnOrAfter(sinceDay),
                     starting.isEmpty() ? Map.of() : repository.identifiedAt(starting));
         });
         ChangeContext context = new ChangeContext(sinceDay, read.aggregatedDays().to(), priorDays, kindSet,
@@ -343,7 +345,7 @@ public class ReactionCountMcpTools {
         List<Change> page = ResultPage.slice(changes, first, max);
         return new ChangesResult(sources.of(current.graph(), read.aggregatedDays(), null),
                 new ChangeQuery(stageName, sinceDay, kindSet.stream().map(Enum::name).toList(), priorDays,
-                        filter.echo()),
+                        read.filter().echo()),
                 changes.size(), page, ResultPage.nextOffset(page.size(), changes.size(), first));
     }
 
@@ -391,6 +393,8 @@ public class ReactionCountMcpTools {
         }
     }
 
+    // Call it within the read transaction of the tool: an unknown system or component is looked up in the database,
+    // which then counts against the same query timeout as the counts.
     private Filter filter(GraphNavigator navigator, String system, String component, String reaction,
                           String interfaceRef, String interfaceType) {
         String systemName = ToolParameters.optional("system", system);
