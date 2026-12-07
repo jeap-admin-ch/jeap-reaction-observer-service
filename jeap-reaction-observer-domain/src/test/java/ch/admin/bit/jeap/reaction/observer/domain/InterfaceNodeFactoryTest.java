@@ -40,6 +40,23 @@ class InterfaceNodeFactoryTest {
     }
 
     @Test
+    void create_topicPrefixedMessage_hasTheFqnWithoutThePrefix_andTheTopic() {
+        assertThat(factory.create(4, "event", "orders%3Aeu:OrderCreated/eu", "orders:eu"))
+                .isEqualTo(new Message(4, "event", "OrderCreated/eu", "OrderCreated", "eu", SemanticType.EVENT,
+                        "orders:eu"));
+        assertThat(factory.create(5, "event", ":OrderCreated", ""))
+                .isEqualTo(new Message(5, "event", "OrderCreated", "OrderCreated", null, SemanticType.EVENT));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "/eu"})
+    void create_unparsablePrefixedMessage_keepsOnlyTheReportedFqn(String fqn) {
+        assertThat(factory.create(41, "event", "orders:" + fqn, "orders"))
+                .isEqualTo(new GenericInterface(41, "event", fqn));
+        verify(metrics).unparsableInterface("event");
+    }
+
+    @Test
     void create_everyKindOfInterface_keepsTheTypeAndFqnAsReported() {
         assertThat(factory.create(11, "event", "OrderCreated/eu"))
                 .returns("event", Interface::type)

@@ -131,7 +131,7 @@ class GraphV2DtoMapperTest {
         assertThat(written(nodes, "R13").propertyNames()).containsExactlyInAnyOrder("nodeType", "id", "component",
                 "system", "median", "status", "reactionModelVersion", "lastObserved");
         assertThat(written(nodes, "I11").propertyNames()).containsExactlyInAnyOrder("nodeType", "id",
-                "interfaceType", "fqn", "messageType", "variant");
+                "interfaceType", "fqn", "messageType", "variant", "topic");
         assertThat(written(nodes, "I11").get("variant").isNull()).isTrue();
         assertThat(written(nodes, "I14").propertyNames()).containsExactlyInAnyOrder("nodeType", "id",
                 "interfaceType", "fqn", "provider", "method", "path");

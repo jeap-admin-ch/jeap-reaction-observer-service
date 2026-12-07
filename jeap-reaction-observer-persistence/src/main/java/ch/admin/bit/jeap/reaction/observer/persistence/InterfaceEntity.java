@@ -25,7 +25,7 @@ public class InterfaceEntity {
     @Column(name = "type", nullable = false, length = 1024)
     private String type;
 
-    @Column(name = "fqn", nullable = false, length = 1024)
+    @Column(name = "fqn", nullable = false, columnDefinition = "varchar")
     private String fqn;
 
     @Builder

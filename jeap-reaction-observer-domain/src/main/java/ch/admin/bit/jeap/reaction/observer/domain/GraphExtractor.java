@@ -34,89 +34,12 @@ public class GraphExtractor {
     }
 
     public Graph getMessageRelatedGraph(Graph graph, String messageType, String variant) {
-        // Find the message node matching the given type and variant
-        Optional<Message> messageOpt = graph.nodes().stream()
-                .filter(node -> node instanceof Message message &&
-                        message.messageType().equals(messageType) &&
-                        Objects.equals(message.variant(), variant))
+        List<Message> messages = graph.nodes().stream()
+                .filter(Message.class::isInstance)
                 .map(Message.class::cast)
-                .findFirst();
-
-        if (messageOpt.isEmpty()) {
-            log.warn("No matching message found for type='{}' and variant='{}'. Returning empty graph.",
-                    messageType, variant);
-            return new Graph(List.of(), List.of());
-        }
-
-        Message message = messageOpt.get();
-
-        // Find all Trigger edges where the message is the source
-        List<Trigger> outgoingTriggers = graph.edges().stream()
-                .filter(edge -> edge instanceof Trigger trigger && trigger.source().equals(message))
-                .map(Trigger.class::cast)
+                .filter(message -> message.messageType().equals(messageType) && Objects.equals(message.variant(), variant))
                 .toList();
-
-        // Find all Action edges where the message is the target
-        List<Action> incomingActions = graph.edges().stream()
-                .filter(edge -> edge instanceof Action action && action.target().equals(message))
-                .map(Action.class::cast)
-                .toList();
-
-        // Collect all related Reaction nodes from both directions
-        Set<Node> relatedReactions = Stream.concat(
-                        outgoingTriggers.stream().map(Trigger::target),
-                        incomingActions.stream().map(Action::source)
-                )
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-
-        // Collect adjacent messages connected to those reactions
-        Set<Node> adjacentMessages = getAdjacentMessagesForReactions(graph, relatedReactions);
-
-        // Combine all relevant nodes, in the order they were found in (see getFilteredGraph)
-        Set<Node> relevantNodes = new LinkedHashSet<>();
-        relevantNodes.add(message);
-        relevantNodes.addAll(relatedReactions);
-        relevantNodes.addAll(adjacentMessages);
-
-        // Collect all edges between relevant nodes
-        List<Edge> relevantEdges = graph.edges().stream()
-                .filter(edge -> {
-                    if (edge instanceof Trigger trigger) {
-                        return relevantNodes.contains(trigger.source()) && relevantNodes.contains(trigger.target());
-                    } else if (edge instanceof Action action) {
-                        return relevantNodes.contains(action.source()) && relevantNodes.contains(action.target());
-                    }
-                    return false;
-                })
-                .toList();
-
-        return new Graph(List.copyOf(relevantNodes), relevantEdges);
-    }
-
-    /**
-     * Finds all messages that are connected to the given reactions.
-     * This includes:
-     * - Messages that triggered the reaction (via Trigger.source)
-     * - Messages that were produced by the reaction (via Action.target)
-     */
-    private Set<Node> getAdjacentMessagesForReactions(Graph graph, Set<Node> reactions) {
-        return reactions.stream()
-                .flatMap(reactionNode -> {
-                    Reaction reaction = (Reaction) reactionNode;
-
-                    // Find messages that triggered this reaction
-                    Stream<Node> triggerSources = graph.edges().stream()
-                            .filter(edge -> edge instanceof Trigger trigger && trigger.target().equals(reaction))
-                            .map(edge -> ((Trigger) edge).source());
-
-                    // Find messages that were produced by this reaction
-                    Stream<Node> actionTargets = graph.edges().stream()
-                            .filter(edge -> edge instanceof Action action && action.source().equals(reaction))
-                            .map(edge -> ((Action) edge).target());
-
-                    return Stream.concat(triggerSources, actionTargets);
-                })
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+        return interfacesRelatedGraph(messages, EdgeIndex.of(graph));
     }
 
     /**
@@ -145,7 +68,7 @@ public class GraphExtractor {
     }
 
     /**
-     * The subgraph of <b>every</b> message node in one pass, keyed by the message type and its variant.
+     * The subgraph of <b>every</b> message type and variant in one pass, including all their topic-specific nodes.
      * <p>
      * Equivalent to calling {@link #getMessageRelatedGraph} for each of them, again asserted by the tests. The
      * neighbourhood of one message is small; what this avoids is walking every edge of the graph four times
@@ -155,15 +78,15 @@ public class GraphExtractor {
      */
     public Map<MessageKey, Graph> getMessageRelatedGraphs(Graph graph) {
         EdgeIndex index = EdgeIndex.of(graph);
-        Map<MessageKey, Graph> graphs = new LinkedHashMap<>();
+        Map<MessageKey, List<Message>> messagesByKey = new LinkedHashMap<>();
         for (Node node : graph.nodes()) {
             if (node instanceof Message message) {
                 MessageKey key = new MessageKey(message.messageType(), message.variant());
-                // computeIfAbsent, so that the first node of a key wins - as findFirst() does in
-                // getMessageRelatedGraph
-                graphs.computeIfAbsent(key, ignored -> interfaceRelatedGraph(message, index));
+                messagesByKey.computeIfAbsent(key, ignored -> new ArrayList<>()).add(message);
             }
         }
+        Map<MessageKey, Graph> graphs = new LinkedHashMap<>();
+        messagesByKey.forEach((key, messages) -> graphs.put(key, interfacesRelatedGraph(messages, index)));
         return graphs;
     }
 
@@ -202,15 +125,21 @@ public class GraphExtractor {
     }
 
     private static Graph interfaceRelatedGraph(Interface iface, EdgeIndex index) {
+        return interfacesRelatedGraph(List.of(iface), index);
+    }
+
+    private static Graph interfacesRelatedGraph(List<? extends Interface> interfaces, EdgeIndex index) {
         Set<Reaction> relatedReactions = new LinkedHashSet<>();
-        index.triggersBySource().getOrDefault(iface, List.of())
-                .forEach(trigger -> relatedReactions.add(trigger.target()));
-        index.actionsByTarget().getOrDefault(iface, List.of())
-                .forEach(action -> relatedReactions.add(action.source()));
+        for (Interface iface : interfaces) {
+            index.triggersBySource().getOrDefault(iface, List.of())
+                    .forEach(trigger -> relatedReactions.add(trigger.target()));
+            index.actionsByTarget().getOrDefault(iface, List.of())
+                    .forEach(action -> relatedReactions.add(action.source()));
+        }
 
         // The related reactions with every edge of theirs, and the interfaces at the other ends
         Set<Node> relevantNodes = new LinkedHashSet<>();
-        relevantNodes.add(iface);
+        relevantNodes.addAll(interfaces);
         relevantNodes.addAll(relatedReactions);
         List<Edge> relevantEdges = new ArrayList<>();
         for (Reaction reaction : relatedReactions) {
@@ -329,7 +258,7 @@ public class GraphExtractor {
         return Optional.empty();
     }
 
-    /** A message node's identity in {@link #getMessageRelatedGraphs}: its type and its variant, which may be null. */
+    /** A message graph's grouping key: its type and variant, across all Kafka topics. */
     public record MessageKey(String messageType, String variant) {
     }
 

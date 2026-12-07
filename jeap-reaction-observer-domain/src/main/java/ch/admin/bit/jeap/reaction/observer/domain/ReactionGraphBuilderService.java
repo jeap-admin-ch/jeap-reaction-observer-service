@@ -59,8 +59,7 @@ public class ReactionGraphBuilderService {
         Map<Long, ReactionStatistics> statistics =
                 observedReactionsAggregatedRepository.getStatisticsPerReaction(fromDate);
         // In the order of their ids, as the interfaces further down: the nodes of the graph are in the same order
-        // whatever order the reactions are read in. The order decides where two stored interfaces are the same
-        // message type and variant: the graph of that message in the API v1 is the one of the first.
+        // whatever order the reactions are read in. Message graphs in API v1 include all topics of a type and variant.
         List<RegisteredReaction> reactions = reactionRepository.findAllRegistered().stream()
                 .filter(reaction -> statistics.containsKey(reaction.id()))
                 .sorted(Comparator.comparingLong(RegisteredReaction::id))
@@ -122,7 +121,7 @@ public class ReactionGraphBuilderService {
     private Interface interfaceNodeOf(RegisteredObservation observation, Map<Long, Interface> interfaceNodes) {
         RegisteredInterface observed = observation.observedInterface();
         return interfaceNodes.computeIfAbsent(observed.id(),
-                id -> interfaceNodeFactory.create(id, observed.type(), observed.fqn()));
+                id -> interfaceNodeFactory.create(id, observed.type(), observed.fqn(), observed.topic()));
     }
 
     private static Reaction reactionNodeOf(RegisteredReaction reaction, ReactionStatistics reactionStatistics,

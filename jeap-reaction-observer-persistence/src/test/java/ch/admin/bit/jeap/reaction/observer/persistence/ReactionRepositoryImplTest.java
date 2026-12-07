@@ -49,6 +49,81 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    private void activateTopics() {
+        jdbcTemplate.update("UPDATE topic_identity_state SET enabled = true WHERE id = 1");
+    }
+
+    @Test
+    void preparationKeepsTheLegacyIdentityUntilDatabaseActivation() {
+        jdbcTemplate.update("UPDATE topic_identity_state SET enabled=false WHERE id=1");
+        for (String topic : List.of("topic-a", "topic-b")) {
+            reactionRepository.save(new Reaction("system", "preparation", topic,
+                    new Observation(topic, "event", "Shared/variant", Map.of("topic", topic)),
+                    List.of(), ZonedDateTime.now()));
+        }
+        entityManager.flush();
+        assertThat(jpaInterfaceRepository.findAll()).singleElement()
+                .satisfies(i -> assertThat(i.getFqn()).isEqualTo("Shared/variant"));
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM interface WHERE type='event' AND fqn='Shared/variant'", Integer.class))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void messageInterfacesAreSharedOnlyWithinTheSameTopic() {
+        activateTopics();
+        for (String type : List.of("event", "command", "EVENT")) {
+            Observation topicA = new Observation("a", type, "Shared/variant", Map.of("topic", "topic-a"));
+            Observation topicB = new Observation("b", type, "Shared/variant", Map.of("topic", "topic-b"));
+            Observation legacy = new Observation("legacy", type, "Shared/variant", Map.of());
+            reactionRepository.save(new Reaction("system", type, "producer", null,
+                    List.of(topicA, topicB, legacy), ZonedDateTime.now()));
+            reactionRepository.save(new Reaction("system", type, "consumer", topicA,
+                    List.of(topicB), ZonedDateTime.now()));
+            entityManager.flush();
+            entityManager.clear();
+
+            var producer = jpaReactionRepository.findByComponentAndReactionId(type, "producer").orElseThrow();
+            var consumer = jpaReactionRepository.findByComponentAndReactionId(type, "consumer").orElseThrow();
+            assertThat(producer.getActions()).extracting(a -> a.getActionInterface().getId()).doesNotHaveDuplicates();
+            assertThat(producer.getActions()).filteredOn(a -> a.getActionInterface().getFqn().equals("topic-a:Shared/variant"))
+                    .singleElement().satisfies(a -> assertThat(a.getActionInterface()).isEqualTo(consumer.getTriggerInterface()));
+            assertThat(consumer.getActions().getFirst().getActionInterface()).isNotEqualTo(consumer.getTriggerInterface());
+            assertThat(reactionRepository.findByComponentAndReactionId(type, "consumer").orElseThrow().trigger())
+                    .isEqualTo(topicA);
+        }
+    }
+
+    @Test
+    void absentAndEmptyTopicsShareOnlyTheUnknownTopicInterface() {
+        activateTopics();
+        List<Observation> observations = List.of(
+                new Observation("null-props", "event", "Shared", null),
+                new Observation("no-topic", "event", "Shared", Map.of()),
+                new Observation("empty-topic", "event", "Shared", Map.of("topic", "")),
+                new Observation("known-topic", "event", "Shared", Map.of("topic", "topic-a")));
+        for (Observation observation : observations) {
+            reactionRepository.save(new Reaction("system", "legacy", observation.id(), observation,
+                    List.of(), ZonedDateTime.now()));
+        }
+        assertThat(jpaInterfaceRepository.findAll()).extracting(InterfaceEntity::getFqn)
+                .containsExactlyInAnyOrder(":Shared", "topic-a:Shared");
+    }
+
+    @Test
+    void nonMessageTopicsDoNotChangeInterfaceIdentity() {
+        activateTopics();
+        for (String topic : List.of("topic-a", "topic-b")) {
+            reactionRepository.save(new Reaction("system", "component", topic,
+                    new Observation(topic, "http_request", "service GET /", Map.of("topic", topic)),
+                    List.of(), ZonedDateTime.now()));
+        }
+        assertThat(jpaInterfaceRepository.findAll()).singleElement()
+                .satisfies(i -> assertThat(i.getFqn()).isEqualTo("service GET /"));
+    }
+
     @Test
     void save_storesTheReactionModelVersionOfANewReaction() {
         Observation action = new Observation("a1", "actionType", "actionFqn", Map.of());

@@ -19,12 +19,16 @@ public record InterfaceGraphIndexDto(List<InterfaceGraphIndexEntryDto> entries) 
      * @param id            the id of the interface node
      * @param interfaceType the type of the interface
      * @param fqn           the fully qualified name of the interface
+     * @param topic         the Kafka topic of a message; null when unknown or not a message
      * @param etag          the entity tag of the graph resource, the same string it answers with
      * @param path          where the graph of the interface is served; a consumer takes the path from here rather
      *                      than building it
      */
     @Schema(description = "One interface, with the entity tag and the path of its graph")
-    public record InterfaceGraphIndexEntryDto(String id, String interfaceType, String fqn, String etag,
-                                              String path) {
+    public record InterfaceGraphIndexEntryDto(String id, String interfaceType, String fqn,
+                                              @Schema(description = "The Kafka topic of a message; null when "
+                                                                    + "unknown or not a message", nullable = true)
+                                              String topic,
+                                              String etag, String path) {
     }
 }

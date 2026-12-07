@@ -91,10 +91,10 @@ class GraphV2ControllerTest {
                 "path":"/api/credits"}"""));
         assertThat(node(body, "I12")).isEqualTo(jsonMapper.readTree("""
                 {"nodeType":"MESSAGE","id":"I12","interfaceType":"event","fqn":"OrderChecked/eu",\
-                "messageType":"OrderChecked","variant":"eu"}"""));
+                "messageType":"OrderChecked","variant":"eu","topic":null}"""));
         assertThat(node(body, "I11")).isEqualTo(jsonMapper.readTree("""
                 {"nodeType":"MESSAGE","id":"I11","interfaceType":"event","fqn":"OrderSubmitted",\
-                "messageType":"OrderSubmitted","variant":null}"""));
+                "messageType":"OrderSubmitted","variant":null,"topic":null}"""));
         assertThat(node(body, "I16")).isEqualTo(jsonMapper.readTree("""
                 {"nodeType":"INTERFACE","id":"I16","interfaceType":"scheduled","fqn":"nightly-job"}"""));
         assertThat(node(body, "R11")).isEqualTo(jsonMapper.readTree("""

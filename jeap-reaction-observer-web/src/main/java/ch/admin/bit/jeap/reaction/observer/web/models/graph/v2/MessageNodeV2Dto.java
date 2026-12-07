@@ -22,6 +22,9 @@ public class MessageNodeV2Dto extends InterfaceNodeV2Dto {
     @Schema(description = "The variant of the message type; null when it has none", nullable = true)
     private final String variant;
 
+    @Schema(description = "The Kafka topic; null when unknown", nullable = true)
+    private final String topic;
+
     @Override
     public String getNodeType() {
         return MESSAGE;
@@ -34,6 +37,7 @@ public class MessageNodeV2Dto extends InterfaceNodeV2Dto {
                 .fqn(message.fqn())
                 .messageType(message.messageType())
                 .variant(message.variant())
+                .topic(message.topic())
                 .build();
     }
 }

@@ -4,6 +4,7 @@ import ch.admin.bit.jeap.reaction.observer.domain.GraphExtractor;
 import ch.admin.bit.jeap.reaction.observer.domain.MessageGraphFilter;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Graph;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Interface;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Message;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Reaction;
 import ch.admin.bit.jeap.reaction.observer.web.api.EtagSupport;
 import ch.admin.bit.jeap.reaction.observer.web.models.graph.GraphIndexDto;
@@ -135,7 +136,7 @@ public class GraphSnapshotFactory {
     private static final Comparator<String> NULLS_FIRST = Comparator.nullsFirst(Comparator.naturalOrder());
 
     /** An interface of the full graph, and the fingerprint of its subgraph. */
-    private record InterfaceEntry(long id, String type, String fqn, String fingerprint) {
+    private record InterfaceEntry(long id, String type, String fqn, String topic, String fingerprint) {
     }
 
     /**
@@ -152,9 +153,11 @@ public class GraphSnapshotFactory {
                 .filter(Interface.class::isInstance)
                 .map(Interface.class::cast)
                 .map(iface -> new InterfaceEntry(iface.id(), iface.type(), iface.fqn(),
+                        iface instanceof Message message ? message.topic() : null,
                         fingerprintOfV2(subgraphs.get(iface.id()))))
                 .sorted(Comparator.comparing(InterfaceEntry::type, NULLS_FIRST)
                         .thenComparing(InterfaceEntry::fqn, NULLS_FIRST)
+                        .thenComparing(InterfaceEntry::topic, NULLS_FIRST)
                         .thenComparingLong(InterfaceEntry::id))
                 .toList();
     }
@@ -163,7 +166,7 @@ public class GraphSnapshotFactory {
         return payload(new InterfaceGraphIndexDto(interfaces.stream()
                 .map(entry -> {
                     String nodeId = NodeV2Id.ofInterface(entry.id());
-                    return new InterfaceGraphIndexEntryDto(nodeId, entry.type(), entry.fqn(),
+                    return new InterfaceGraphIndexEntryDto(nodeId, entry.type(), entry.fqn(), entry.topic(),
                             etagSupport.entityTag(entry.fingerprint()), apiRootV2 + "/interfaces/" + nodeId);
                 })
                 .toList()));

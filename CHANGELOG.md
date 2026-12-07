@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.3.0] - 2026-12-07
+
+### Added
+- Prepare topic-specific message identity for a two-step rolling deployment; it is activated by a later release.
+  Do not change `topic_identity_state` by hand. Deploy 13.3 to all instances before the activating release.
+- API v2: message nodes and interface index entries have a `topic` field, `null` until activation.
+
+### Changed
+- API v1: the graph of a message type combines all nodes with the same type and variant.
+- The FQN of an interface no longer has a length limit.
+- Internal types: `Message`, `RegisteredInterface` and `InterfaceGraphIndexEntryDto` have a `topic`;
+  `ReactionRepositoryImpl` needs a `JdbcTemplate`.
+
+
+
 ## [13.2.0] - 2026-12-06
 
 ### Dependencies

@@ -21,7 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *     <li>{@code http_request}: an {@link HttpOperation}, the FQN being {@code <provider> <METHOD> <pattern>}</li>
  *     <li>any other type: a {@link GenericInterface}</li>
  * </ul>
- * Every node keeps the observation type and FQN it was created from.
+ * Every node keeps the observation type and FQN it was created from; a message node keeps the FQN without its topic
+ * prefix.
  * <p>
  * <b>Never throws.</b> An FQN the parser of its type cannot parse becomes a {@link GenericInterface} as well, and is
  * counted in {@link ReactionObserverMetrics#unparsableInterface} - one interface reported wrongly must not break the
@@ -57,21 +58,31 @@ public class InterfaceNodeFactory {
      * @param fqn  the fully qualified name of the interface
      */
     public Interface create(long id, String type, String fqn) {
+        return create(id, type, fqn, null);
+    }
+
+    /**
+     * @param topic the topic decoded from a topic-prefixed message FQN; empty means unknown, null means the FQN has
+     *              no topic prefix. A message node gets the FQN without the prefix and the topic separately.
+     */
+    public Interface create(long id, String type, String fqn, String topic) {
         String normalizedType = type == null ? "" : type.toLowerCase(Locale.ROOT);
+        String reportedFqn = MessageInterfaceFqn.isMessage(type) && topic != null && fqn != null
+                ? MessageInterfaceFqn.messageFqn(fqn) : fqn;
         Optional<Interface> parsed = switch (normalizedType) {
-            case TYPE_EVENT, TYPE_COMMAND -> parseMessage(id, type, fqn);
+            case TYPE_EVENT, TYPE_COMMAND -> parseMessage(id, type, reportedFqn, topic);
             case TYPE_HTTP_REQUEST -> parseHttpOperation(id, type, fqn);
             // Not an error: a type the observer does not know yet is presented as it was reported
             default -> Optional.of(new GenericInterface(id, type, fqn));
         };
-        return parsed.orElseGet(() -> unparsable(id, type, fqn));
+        return parsed.orElseGet(() -> unparsable(id, type, reportedFqn));
     }
 
     /**
      * {@code <messageType>} or {@code <messageType>/<variant>}, split as it always was: further segments are
      * ignored, as they were before there was a factory, so that no existing message node changes.
      */
-    private static Optional<Interface> parseMessage(long id, String type, String fqn) {
+    private static Optional<Interface> parseMessage(long id, String type, String fqn, String topic) {
         if (fqn == null) {
             return Optional.empty();
         }
@@ -83,6 +94,7 @@ public class InterfaceNodeFactory {
                 .id(id)
                 .type(type)
                 .fqn(fqn)
+                .topic(topic == null || topic.isEmpty() ? null : topic)
                 .messageType(parts[0])
                 .variant(parts.length > 1 ? parts[1] : null)
                 .semantic(SemanticType.fromValue(type).orElseThrow())

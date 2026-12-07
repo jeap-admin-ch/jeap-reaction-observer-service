@@ -115,7 +115,8 @@ of this.
 
 The graph DTO distinguishes:
 
-- message nodes by message type and optional variant
+- message nodes by message type and optional variant, with distinct ids for different Kafka topics once topic
+  identity is activated (see [Message identity across Kafka topics](#message-identity-across-kafka-topics))
 - reaction nodes by id, component name and an optional `median`
 - trigger edges with an optional `median`
 - action edges without the median field
@@ -171,9 +172,9 @@ a new interface type or a new way to present one.
   "graph": {
     "nodes": [
       { "nodeType": "MESSAGE", "id": "I11", "interfaceType": "event", "fqn": "OrderSubmittedEvent",
-        "messageType": "OrderSubmittedEvent", "variant": null },
+        "messageType": "OrderSubmittedEvent", "variant": null, "topic": null },
       { "nodeType": "MESSAGE", "id": "I12", "interfaceType": "event", "fqn": "OrderCheckedEvent/eu",
-        "messageType": "OrderCheckedEvent", "variant": "eu" },
+        "messageType": "OrderCheckedEvent", "variant": "eu", "topic": null },
       { "nodeType": "HTTP_OPERATION", "id": "I14", "interfaceType": "http_request",
         "fqn": "partner-service GET /api/partners/{}",
         "provider": "partner-service", "method": "GET", "path": "/api/partners/{}" },
@@ -202,17 +203,19 @@ a new interface type or a new way to present one.
 
 **Nodes.** A node is a reaction or an interface. Every node has an `id` and a `nodeType`, and besides them the
 fields of its kind only: a reaction has neither an `interfaceType` nor an `fqn`. A field of its kind that has no
-value is `null` (`variant`).
+value is `null` (`variant`, `topic`).
 
 | `nodeType`       | Kind of node                  | Fields                                                                  |
 |------------------|-------------------------------|-------------------------------------------------------------------------|
 | `REACTION`       | reaction                      | `component`, `system`, `median`, `status`, `reactionModelVersion`, `lastObserved` |
 | `INTERFACE`      | interface                     | `interfaceType` (any type the service does not present in its own way, or a known type whose FQN cannot be parsed), `fqn` |
-| `MESSAGE`        | interface that is a message   | those of an interface (`interfaceType` is `event` or `command`), and `messageType`, `variant` |
+| `MESSAGE`        | interface that is a message   | those of an interface (`interfaceType` is `event` or `command`), and `messageType`, `variant`, `topic` |
 | `HTTP_OPERATION` | interface that is an HTTP operation | those of an interface (`interfaceType` is `http_request`), and `provider`, `method`, `path` |
 
-- `interfaceType` and `fqn` are the identity of an interface, as they were reported. Every interface node carries
-  them, whatever its `nodeType`, so that a consumer can present a node of a kind it does not know: as an
+- `interfaceType` and `fqn` determine interface identity, for a message together with its `topic` once topic
+  identity is activated (see [Message identity across Kafka topics](#message-identity-across-kafka-topics)).
+  The `fqn` of a message never contains the topic. Every interface node carries
+  its type and FQN, whatever its `nodeType`, so that a consumer can present a node of a kind it does not know: as an
   interface.
 - `provider` is the name of the component providing the HTTP operation, as the component reported it. A service
   that does not name its operations is still shown: the caller names the operation then, with a `provider`
@@ -346,7 +349,7 @@ consumer presenting the graph.
 ### Indexes
 
 The indexes of systems and components have the form of the v1. The index of interfaces lists every interface of
-the graph, ordered by type and FQN, and can be restricted to one type with `?interfaceType=…` (matched exactly;
+the graph, ordered by type, FQN and topic, and can be restricted to one type with `?interfaceType=…` (matched exactly;
 a type without interfaces answers an empty index):
 
 ```json
@@ -356,6 +359,7 @@ a type without interfaces answers an empty index):
       "id": "I14",
       "interfaceType": "http_request",
       "fqn": "partner-service GET /api/partners/{}",
+      "topic": null,
       "etag": "\"sha256:6b2f…\"",
       "path": "/jeap-reaction-observer/api/v2/graphs/interfaces/I14"
     }
@@ -363,8 +367,10 @@ a type without interfaces answers an empty index):
 }
 ```
 
-A consumer takes the `path` of an interface graph from the index and does not build it. The v2 has no path for
-messages: a message is an interface of the type `event` or `command`, and each variant of a message type is an
+An entry has the `topic` of a message, `null` when it is unknown or the interface is no message. A message whose
+FQN cannot be parsed is listed as a generic interface without its topic. A consumer takes
+the `path` of an interface graph from the index and does not build it. The v2 has no path for
+messages: a message is an interface of the type `event` or `command`, and each variant/topic combination is an
 interface with a graph of its own.
 
 ### Contract for consumers
@@ -383,8 +389,8 @@ therefore has to:
    reaction model version, not a lasting reference; the v2 gives no reason with an edge, as there is one source
    of such edges.
 5. Not store ids and paths for long, but take them from the indexes. To compare between environments or to keep
-   an anchor of its own, use `interfaceType` and `fqn` for an interface, and the component and the trigger (its
-   `interfaceType` and `fqn`) for a reaction group, i.e. the reactions of a component with the same trigger. A
+   an anchor of its own, use `interfaceType`, `fqn` and, for a message, `topic` for an interface, and the
+   component and the trigger (its anchor as an interface) for a reaction group, i.e. the reactions of a component with the same trigger. A
    single reaction has no such anchor: with other actions it is another reaction.
 6. Detect changes with the indexes and entity tags.
 7. Decide the kind of an interface by its `interfaceType`, not by its `nodeType`, e.g. when hiding interfaces:
@@ -403,6 +409,28 @@ therefore has to:
    - is provisional: once the called service names its operations, they take its place. The reaction observed
      until then is not connected to the new one: both are shown until the old one falls out of the statistics
      window, and from the day after the change on `lastObserved` tells which one stopped.
+
+## Message identity across Kafka topics
+
+:::info Prepared in 13.3, activated by a later release
+
+Release 13.3 keeps one node per message type and variant. The behaviour below applies once a later release has
+activated topic-specific identity; API v2 already exposes `topic`, which is `null` until then.
+
+:::
+
+With topic-specific identity enabled, both API versions export different node ids for the same message type
+and variant on different topics. Edges reference these ids; consumers must not merge nodes by message type and variant alone.
+API v2 message nodes additionally expose `topic` (null when unknown). API v1 retains its existing JSON shape;
+the topic distinction is represented by node ids. Missing or empty topics never match a known topic.
+
+Message-type/variant resources in v1 include all matching topic-specific nodes without connecting them just
+because their names match. Interface resources in v2 address one interface id, hence one topic. Actually
+observed reactions between topics remain in the graph.
+
+The `fqn` of an API v2 message node stays `<messageType>[/<variant>]`; the service stores the topic as part of
+the identity, but never exposes it in the FQN. API v2 exposes the topic only in `topic` (`null` when
+unknown), so two message nodes can have the same `interfaceType` and `fqn` and differ in `topic`.
 
 ## OpenAPI
 

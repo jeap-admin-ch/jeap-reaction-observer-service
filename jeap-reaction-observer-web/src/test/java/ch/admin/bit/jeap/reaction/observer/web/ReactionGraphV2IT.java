@@ -249,7 +249,7 @@ class ReactionGraphV2IT extends IntegrationTestBase {
         assertThat(ownProperties(schemas.get("InterfaceNodeV2Dto")).propertyNames())
                 .containsExactlyInAnyOrder("interfaceType", "fqn");
         assertThat(ownProperties(schemas.get("MessageNodeV2Dto")).propertyNames())
-                .containsExactlyInAnyOrder("messageType", "variant");
+                .containsExactlyInAnyOrder("messageType", "variant", "topic");
         assertThat(ownProperties(schemas.get("HttpOperationNodeV2Dto")).propertyNames())
                 .containsExactlyInAnyOrder("provider", "method", "path");
 
@@ -267,6 +267,8 @@ class ReactionGraphV2IT extends IntegrationTestBase {
 
         // and: the fields that are null when they have no value are described as such
         assertThat(typesOf(ownProperties(schemas.get("MessageNodeV2Dto")).get("variant")))
+                .containsExactlyInAnyOrder("string", "null");
+        assertThat(typesOf(ownProperties(schemas.get("MessageNodeV2Dto")).get("topic")))
                 .containsExactlyInAnyOrder("string", "null");
         assertThat(typesOf(schemas.get("GraphIndexEntryDto").get("properties").get("system")))
                 .containsExactlyInAnyOrder("string", "null");

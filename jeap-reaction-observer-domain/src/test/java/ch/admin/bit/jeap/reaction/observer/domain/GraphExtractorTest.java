@@ -65,6 +65,23 @@ class GraphExtractorTest {
     );
 
     @Test
+    void messageGraphsIncludeAllTopicsWithoutMergingThem() {
+        Message a = Message.builder().id(101).messageType("Shared").variant("v1").semantic(SemanticType.EVENT).topic("a").build();
+        Message b = Message.builder().id(102).messageType("Shared").variant("v1").semantic(SemanticType.EVENT).topic("b").build();
+        Reaction ra = Reaction.builder().id(201).component("a").build();
+        Reaction rb = Reaction.builder().id(202).component("b").build();
+        Graph graph = new Graph(List.of(a, b, ra, rb), List.of(
+                Trigger.builder().source(a).target(ra).build(), Trigger.builder().source(b).target(rb).build()));
+
+        Graph single = extractor.getMessageRelatedGraph(graph, "Shared", "v1");
+        assertThat(single.nodes()).containsExactlyInAnyOrderElementsOf(graph.nodes());
+        assertThat(single.edges()).containsExactlyInAnyOrderElementsOf(graph.edges());
+        assertSameGraph(single, extractor.getMessageRelatedGraphs(graph).get(new GraphExtractor.MessageKey("Shared", "v1")), "all topics");
+        assertThat(extractor.getInterfaceRelatedGraph(graph, 101).nodes()).containsExactlyInAnyOrder(a, ra);
+        assertThat(extractor.getInterfaceRelatedGraph(graph, 102).nodes()).containsExactlyInAnyOrder(b, rb);
+    }
+
+    @Test
     void testGetSystemRelatedGraph() {
         Graph result = extractor.getSystemRelatedGraph(fullGraph, "SYSTEMA");
 

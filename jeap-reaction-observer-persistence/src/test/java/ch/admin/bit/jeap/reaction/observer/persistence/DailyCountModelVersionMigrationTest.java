@@ -154,7 +154,7 @@ class DailyCountModelVersionMigrationTest extends PostgresTestContainerBase {
     }
 
     private void migrate() {
-        flyway().load().migrate();
+        flyway().target("1.9.0").load().migrate();
     }
 
     private FluentConfiguration flyway() {

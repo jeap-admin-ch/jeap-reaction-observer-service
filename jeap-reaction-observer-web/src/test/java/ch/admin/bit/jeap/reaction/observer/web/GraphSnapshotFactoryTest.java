@@ -394,6 +394,7 @@ class GraphSnapshotFactoryTest {
                 "\"fqn\":\"nightly-job\"");
         assertThat(index).contains("{\"id\":\"I14\",\"interfaceType\":\"http_request\","
                                    + "\"fqn\":\"partner-service POST /api/credits\","
+                                   + "\"topic\":null,"
                                    + "\"etag\":\"\\\"sha256:" + v2.fingerprintOfInterface(14) + "\\\"\","
                                    + "\"path\":\"" + CONTEXT_PATH + "/api/v2/graphs/interfaces/I14\"}");
     }

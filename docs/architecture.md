@@ -63,8 +63,10 @@ domain types they hand out, and what [Testing](testing.md) describes for the tes
 The incoming event payload can contain a full reaction, trigger-only payload, or action-only payload; all three forms are handled.
 
 Every observation is stored with its type and FQN as reported, whatever the type: `event` and `command`
-(messages), `http_request` (HTTP operations), and any type the service does not know yet. The type and FQN of an
-interface can be up to 1024 characters long; the library cuts FQNs at 512 characters.
+(messages), `http_request` (HTTP operations), and any type the service does not know yet. Once topic identity is
+activated, message FQNs are stored with a topic prefix (see
+[Message identity across Kafka topics](#message-identity-across-kafka-topics)). The type of an interface can be up
+to 1024 characters long, the FQN has no column limit; the library cuts FQNs at 512 characters.
 
 A reaction is created by its first identification. A later identification of a known reaction keeps its structure and
 identification timestamp and only replaces the reaction model version, which is stored for information only. Events that
@@ -127,15 +129,15 @@ Flyway creates four main tables over time:
 - `observed_reactions_aggregated` for daily aggregated counts
 
 Later migrations add ShedLock support, multi-action storage, the producer system name, an idempotence index, an
-interface table used to normalize trigger/action interface definitions, and longer interface columns (`type` and
-`fqn` up to 1024 characters, observation ids up to 4096, as an id embeds its encoded FQN), the reaction model
+interface table used to normalize trigger/action interface definitions, and longer interface columns (`type` up to
+1024 characters, `fqn` without a limit, observation ids up to 4096, as an id embeds its encoded FQN), the reaction model
 version and unidentified actions, the reaction model version of a daily count, and a longer reaction id (up to
 2048 characters): the id of a reaction with a
 trigger starts with the id of the trigger, so that a reaction triggered by an HTTP request has an id of up to 1582
 characters. The length of the column is not the only limit: component and reaction id together have to fit into
 one entry of the unique index on both, which PostgreSQL limits to about 2700 bytes. The longest id of 1582 bytes
 leaves about 1100 bytes for the name of the component; values that fit both columns can still be rejected by the
-index.
+index. Release 13.3 adds the single-row table `topic_identity_state`, which says whether topic identity is active.
 
 ## Aggregation and graph building
 
@@ -203,7 +205,8 @@ matches an edge to its node by value.
 | `http_request` | `HttpOperation` | `provider METHOD pattern`, split at the first two spaces |
 | any other | `GenericInterface` | kept as it is |
 
-The kind of node is a hint for how to present it; the identity of an interface remains its type and FQN. If the
+The kind of node is a hint for how to present it. After topic activation, message interfaces are identified by type and a topic-prefixed FQN;
+other interfaces by type and FQN. If the
 parser of a known type cannot parse an FQN, the factory does not fail: the interface becomes a `GenericInterface`
 and is counted, once per interface and instance, in `reaction_observer_service_unparsable_interfaces_total` (see
 [Metrics](metrics.md)). A single interface reported wrongly therefore cannot break the graph of the whole landscape.
@@ -359,6 +362,39 @@ The optional [MCP server](mcp.md) reads the same graph: `GraphHolder` hands the 
 interface `ReactionGraphSource`, together with when it was built and the first day of its window, so that the MCP
 module does not depend on the web module. Its count tools read the daily aggregates and the raw counts directly, through
 `ReactionFrequencyRepository`.
+
+## Message identity across Kafka topics
+
+:::info Prepared in 13.3, activated by a later release
+
+Release 13.3 only prepares topic-specific message identity: it keeps the legacy identity by type and FQN, and
+writes, reads and exports with the protocol that a later activation release switches on while instances keep running.
+Do not change `topic_identity_state` by hand: the activation migration changes the message assignments and
+the state together. A partial change breaks the ingestion of reactions.
+
+Deploy this preparation release to every instance before deploying the activation release. The deployment
+process must enforce this order; there is no startup marker that validates the rollout. The preparation extends the FQN column and creates the activation state in one transaction.
+Writes can wait during the schema change.
+Migration lock waits use the database's configured timeouts.
+
+:::
+
+After activation, messages of the same type and variant on different Kafka topics have distinct interface ids. Producers and
+consumers on the same topic share an interface. A reaction consuming from one topic and producing to another
+still connects those topics through its reaction node. There is currently no Kafka-cluster discriminator.
+
+Missing or empty topics form a separate unknown-topic group per type and FQN and never match a known topic.
+Unknown topics cannot be recovered from counts or guessed from message names. New identifications with topic
+properties are required for such data; replaying the same identification without a topic does not repair it.
+
+Stored message FQNs use `<topic>:<messageType>[/<variant>]` after activation. An empty topic prefix means unknown,
+for example `:OrderCreated/eu`. The topic prefix escapes `%` as `%25` and `:` as `%3A`; the original message
+FQN is preserved after the first colon. Other interface types keep their existing FQN. The database keeps its
+unique constraint on `(type, fqn)` and has no topic column. The `fqn` of a unique index entry is limited to about
+2700 bytes, which a cut FQN of 512 characters and a Kafka topic of at most 249 characters fit into.
+
+The graph never shows the prefix: `InterfaceNodeFactory` gives a message node the FQN without the prefix and the
+decoded topic separately, so API v2 exposes `fqn` unchanged and `topic` next to it.
 
 ## Related
 
