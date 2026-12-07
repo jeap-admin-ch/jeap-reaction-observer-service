@@ -115,8 +115,8 @@ of this.
 
 The graph DTO distinguishes:
 
-- message nodes by message type and optional variant, with distinct ids for different Kafka topics once topic
-  identity is activated (see [Message identity across Kafka topics](#message-identity-across-kafka-topics))
+- message nodes by message type and optional variant, with distinct ids for different Kafka topics since
+  13.4.0 (see [Message identity across Kafka topics](#message-identity-across-kafka-topics))
 - reaction nodes by id, component name and an optional `median`
 - trigger edges with an optional `median`
 - action edges without the median field
@@ -212,8 +212,8 @@ value is `null` (`variant`, `topic`).
 | `MESSAGE`        | interface that is a message   | those of an interface (`interfaceType` is `event` or `command`), and `messageType`, `variant`, `topic` |
 | `HTTP_OPERATION` | interface that is an HTTP operation | those of an interface (`interfaceType` is `http_request`), and `provider`, `method`, `path` |
 
-- `interfaceType` and `fqn` determine interface identity, for a message together with its `topic` once topic
-  identity is activated (see [Message identity across Kafka topics](#message-identity-across-kafka-topics)).
+- `interfaceType` and `fqn` determine interface identity, for a message together with its `topic` since
+  13.4.0 (see [Message identity across Kafka topics](#message-identity-across-kafka-topics)).
   The `fqn` of a message never contains the topic. Every interface node carries
   its type and FQN, whatever its `nodeType`, so that a consumer can present a node of a kind it does not know: as an
   interface.
@@ -245,7 +245,8 @@ both its nodes in it.
 **Ids.** An id is a prefix for the kind of node and a number: `I14` is an interface, `R201` a reaction. An id is
 unique within a response (in the v1 an interface and a reaction can have the same id). The prefix does not depend
 on the `nodeType`, so an interface keeps its id when the service presents its type in a new way. Ids differ
-between environments and may change when the database of the service is rebuilt.
+between environments and may change when the database of the service is rebuilt. The activation of topic-specific
+message identity in 13.4.0 gave every message node a new id once.
 
 ### Predecessors and status
 
@@ -412,14 +413,16 @@ therefore has to:
 
 ## Message identity across Kafka topics
 
-:::info Prepared in 13.3, activated by a later release
+:::info Active since 13.4.0
 
-Release 13.3 keeps one node per message type and variant. The behaviour below applies once a later release has
-activated topic-specific identity; API v2 already exposes `topic`, which is `null` until then.
+Release 13.3 still has one node per message type and variant. Since 13.4.0, message node ids are topic-specific.
+Stored reactions are moved to topic-specific nodes in the activation migration, using their stored topic
+properties. This gives every message node a new id, also a message seen on one topic only; consumers reload ids
+from the indexes. Existing graph caches reflect these assignments after their next refresh.
 
 :::
 
-With topic-specific identity enabled, both API versions export different node ids for the same message type
+Both API versions export different node ids for the same message type
 and variant on different topics. Edges reference these ids; consumers must not merge nodes by message type and variant alone.
 API v2 message nodes additionally expose `topic` (null when unknown). API v1 retains its existing JSON shape;
 the topic distinction is represented by node ids. Missing or empty topics never match a known topic.

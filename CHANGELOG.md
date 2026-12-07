@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.4.0] - 2026-12-08
+
+### Changed
+- Activate topic-specific message identity: messages of the same type and variant on different Kafka topics are
+  separate nodes, and API v2 sets their `topic`. Stored reactions are migrated in one transaction, during which
+  identification and graph reads wait. Every message node gets a new id in API v1 and v2.
+- Queue new identification and graph-read transactions behind activation so continuous traffic cannot starve the migration.
+- Requires 13.3 on every instance before a rolling deployment; see
+  [docs/architecture.md](docs/architecture.md#message-identity-across-kafka-topics).
+
+
+
 ## [13.3.0] - 2026-12-07
 
 ### Added

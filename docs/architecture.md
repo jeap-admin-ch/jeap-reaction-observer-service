@@ -63,8 +63,8 @@ domain types they hand out, and what [Testing](testing.md) describes for the tes
 The incoming event payload can contain a full reaction, trigger-only payload, or action-only payload; all three forms are handled.
 
 Every observation is stored with its type and FQN as reported, whatever the type: `event` and `command`
-(messages), `http_request` (HTTP operations), and any type the service does not know yet. Once topic identity is
-activated, message FQNs are stored with a topic prefix (see
+(messages), `http_request` (HTTP operations), and any type the service does not know yet. Since 13.4, message
+FQNs are stored with a topic prefix (see
 [Message identity across Kafka topics](#message-identity-across-kafka-topics)). The type of an interface can be up
 to 1024 characters long, the FQN has no column limit; the library cuts FQNs at 512 characters.
 
@@ -205,7 +205,7 @@ matches an edge to its node by value.
 | `http_request` | `HttpOperation` | `provider METHOD pattern`, split at the first two spaces |
 | any other | `GenericInterface` | kept as it is |
 
-The kind of node is a hint for how to present it. After topic activation, message interfaces are identified by type and a topic-prefixed FQN;
+The kind of node is a hint for how to present it. Since 13.4, message interfaces are identified by type and a topic-prefixed FQN;
 other interfaces by type and FQN. If the
 parser of a known type cannot parse an FQN, the factory does not fail: the interface becomes a `GenericInterface`
 and is counted, once per interface and instance, in `reaction_observer_service_unparsable_interfaces_total` (see
@@ -365,21 +365,35 @@ module does not depend on the web module. Its count tools read the daily aggrega
 
 ## Message identity across Kafka topics
 
-:::info Prepared in 13.3, activated by a later release
+:::warning Upgrade through 13.3
 
-Release 13.3 only prepares topic-specific message identity: it keeps the legacy identity by type and FQN, and
-writes, reads and exports with the protocol that a later activation release switches on while instances keep running.
+Topic-specific message identity is prepared in 13.3 and activated in 13.4 by a Flyway migration, while instances
+keep running. Deploy 13.3 to every instance before deploying 13.4 or later in a rolling update. Instances of 13.2
+or older still running after the activation do not know the activation protocol: they do not fail, but silently
+assign reactions they identify for the first time to message interfaces without topic, which are not corrected
+later. An upgrade with the service stopped can skip 13.3.
+
+The deployment process must enforce this order; there is no startup marker that validates the rollout.
+Preparation extends the FQN column and creates the activation state in one transaction. Writes can wait during
+the schema change.
+
+The activation migration corrects existing trigger and action interface assignments using their stored topic
+properties, and activates the new identity in the same transaction. There is no background migration job.
+Activation first exclusively locks the activation-state table: existing transactions finish, while new
+identification writes and graph reads queue behind the migration. Plan for this
+processing pause when rolling out the release. Cached graph exports reflect the corrected assignments after their
+next refresh.
+
+Migration lock waits use the database's configured timeouts. A migration failure stops startup of the new
+instance and rolls back the assignments and the activation flag together. Existing 13.3 instances
+can continue with the old identity after rollback; restarting the new instance retries the migration.
+
 Do not change `topic_identity_state` by hand: the activation migration changes the message assignments and
 the state together. A partial change breaks the ingestion of reactions.
 
-Deploy this preparation release to every instance before deploying the activation release. The deployment
-process must enforce this order; there is no startup marker that validates the rollout. The preparation extends the FQN column and creates the activation state in one transaction.
-Writes can wait during the schema change.
-Migration lock waits use the database's configured timeouts.
-
 :::
 
-After activation, messages of the same type and variant on different Kafka topics have distinct interface ids. Producers and
+Since 13.4, messages of the same type and variant on different Kafka topics have distinct interface ids. Producers and
 consumers on the same topic share an interface. A reaction consuming from one topic and producing to another
 still connects those topics through its reaction node. There is currently no Kafka-cluster discriminator.
 
@@ -387,7 +401,7 @@ Missing or empty topics form a separate unknown-topic group per type and FQN and
 Unknown topics cannot be recovered from counts or guessed from message names. New identifications with topic
 properties are required for such data; replaying the same identification without a topic does not repair it.
 
-Stored message FQNs use `<topic>:<messageType>[/<variant>]` after activation. An empty topic prefix means unknown,
+Since 13.4, stored message FQNs use `<topic>:<messageType>[/<variant>]`. An empty topic prefix means unknown,
 for example `:OrderCreated/eu`. The topic prefix escapes `%` as `%25` and `:` as `%3A`; the original message
 FQN is preserved after the first colon. Other interface types keep their existing FQN. The database keeps its
 unique constraint on `(type, fqn)` and has no topic column. The `fqn` of a unique index entry is limited to about

@@ -52,10 +52,6 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
-    private void activateTopics() {
-        jdbcTemplate.update("UPDATE topic_identity_state SET enabled = true WHERE id = 1");
-    }
-
     @Test
     void preparationKeepsTheLegacyIdentityUntilDatabaseActivation() {
         jdbcTemplate.update("UPDATE topic_identity_state SET enabled=false WHERE id=1");
@@ -73,7 +69,6 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
 
     @Test
     void messageInterfacesAreSharedOnlyWithinTheSameTopic() {
-        activateTopics();
         for (String type : List.of("event", "command", "EVENT")) {
             Observation topicA = new Observation("a", type, "Shared/variant", Map.of("topic", "topic-a"));
             Observation topicB = new Observation("b", type, "Shared/variant", Map.of("topic", "topic-b"));
@@ -98,7 +93,6 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
 
     @Test
     void absentAndEmptyTopicsShareOnlyTheUnknownTopicInterface() {
-        activateTopics();
         List<Observation> observations = List.of(
                 new Observation("null-props", "event", "Shared", null),
                 new Observation("no-topic", "event", "Shared", Map.of()),
@@ -114,7 +108,6 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
 
     @Test
     void nonMessageTopicsDoNotChangeInterfaceIdentity() {
-        activateTopics();
         for (String topic : List.of("topic-a", "topic-b")) {
             reactionRepository.save(new Reaction("system", "component", topic,
                     new Observation(topic, "http_request", "service GET /", Map.of("topic", topic)),

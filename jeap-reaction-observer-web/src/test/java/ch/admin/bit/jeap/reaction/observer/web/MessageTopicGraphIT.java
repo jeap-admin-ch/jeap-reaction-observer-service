@@ -36,7 +36,6 @@ class MessageTopicGraphIT extends IntegrationTestBase {
 
     @Test
     void topicIdentitySurvivesKafkaPersistenceAndBothGraphExports() throws Exception {
-        jdbcTemplate.update("UPDATE topic_identity_state SET enabled = true WHERE id = 1");
         var a = observation("topic-a");
         var b = observation("topic-b");
         persist("producer-a", null, List.of(a));
