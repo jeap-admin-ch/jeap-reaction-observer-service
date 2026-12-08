@@ -24,7 +24,7 @@ class ToolParametersTest {
         assertThat(ToolParameters.list("component", " a-service, b-service ,,a-service "))
                 .containsExactly("a-service", "b-service");
         assertThat(ToolParameters.list("component", "a-service")).containsExactly("a-service");
-        assertThat(ToolParameters.list("component", " , ")).isNull();
+        assertInvalid(() -> ToolParameters.list("component", " , "));
         assertThat(ToolParameters.list("component", null)).isNull();
         String tooMany = IntStream.rangeClosed(0, ToolParameters.MAX_VALUES).mapToObj(i -> "c" + i)
                 .collect(Collectors.joining(","));

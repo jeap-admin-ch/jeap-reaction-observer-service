@@ -218,6 +218,16 @@ class GraphQueriesTest {
     }
 
     @Test
+    void componentStatus_keepsTheComponentsOfOneSystemTogetherWhateverItsSpelling() {
+        List<ComponentStatus> status = GraphQueries.componentStatus(navigator, List.of(
+                new IdentifiedComponent("c-service", "WVS", 1),
+                new IdentifiedComponent("b-service", "wvs", 1),
+                new IdentifiedComponent("a-service", "WVS", 1)), null);
+
+        assertThat(status).extracting(ComponentStatus::name).containsExactly("a-service", "b-service", "c-service");
+    }
+
+    @Test
     void interfaces_tellTheTopicsOfAMessageApart() {
         Message onOrders = new Message(31, "event", "ch.example.PaymentEvent", "ch.example.PaymentEvent", null,
                 SemanticType.EVENT, "payments-orders");

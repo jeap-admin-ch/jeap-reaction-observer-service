@@ -341,10 +341,11 @@ public final class GraphQueries {
             result.add(new ComponentStatus(component.name(), component.system(), component.reactions(),
                     reactions.size(), lastObserved, !reactions.isEmpty()));
         }
-        // Ignoring case, like the system parameter: a system some components report in capitals is not sorted apart
-        result.sort(Comparator.comparing(ComponentStatus::system,
-                        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder())))
-                .thenComparing(ComponentStatus::name));
+        // Ignoring case, like the system parameter: a system some components report in capitals is not sorted apart,
+        // so its components stay ordered by name whatever spelling they report
+        result.sort(Comparator.comparing(ComponentStatus::system, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                .thenComparing(ComponentStatus::name)
+                .thenComparing(ComponentStatus::system, Comparator.nullsLast(Comparator.naturalOrder())));
         return result;
     }
 

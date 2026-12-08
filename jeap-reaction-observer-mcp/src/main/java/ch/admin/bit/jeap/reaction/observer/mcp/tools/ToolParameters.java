@@ -54,10 +54,14 @@ final class ToolParameters {
         }
         List<String> values = Arrays.stream(text.split(",")).map(String::strip).filter(v -> !v.isEmpty())
                 .distinct().toList();
+        if (values.isEmpty()) {
+            // Text without a value is no filter at all; ignoring it would answer for the whole stage
+            throw invalid("Parameter '%s' must name at least one value.".formatted(parameter));
+        }
         if (values.size() > MAX_VALUES) {
             throw invalid("Parameter '%s' must not name more than %d values.".formatted(parameter, MAX_VALUES));
         }
-        return values.isEmpty() ? null : values;
+        return values;
     }
 
     static long offset(Integer value) {

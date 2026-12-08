@@ -7,6 +7,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [13.6.0] - 2026-12-08
 
+### Added
+- MCP: `system` and `component`, and `reaction` in the count tools, take up to 50 comma-separated values, so that an
+  agent gets several components or reactions in one call.
+
 ### Changed
 - MCP: interfaces carry the `topic` of a message, so that the same message on several Kafka topics is told apart;
   `find_interfaces` also matches and orders by the topic.
@@ -18,9 +22,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - MCP: text parameters may be up to 4096 characters long.
 - Internal types: `InterfaceRef` has a `topic`; `ReactionFilter` has `systems` and `components` lists.
 
-### Added
-- MCP: `system` and `component`, and `reaction` in the count tools, take up to 50 comma-separated values, so that an
-  agent gets several components or reactions in one call.
+### Upgrade notes
+- MCP clients that pass `interfaceType` without `interfaceRef`, or an unknown name to `get_observer_status`, now get
+  an error instead of an unfiltered or empty answer.
 
 ## [13.5.0] - 2026-12-08
 
