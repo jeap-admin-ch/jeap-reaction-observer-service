@@ -114,6 +114,31 @@ class ReactionObserverMcpToolsIT extends McpIntegrationTestBase {
     }
 
     @Test
+    void severalComponentsAndReactionsInOneCall() {
+        JsonNode graph = call(ReactionGraphMcpTools.GET_REACTION_GRAPH,
+                Map.of("component", "order-service, billing-service"));
+        assertThat(graph.at("/total").asInt()).isEqualTo(2);
+        assertThat(graph.at("/subject/name").asString()).isEqualTo("order-service,billing-service");
+
+        JsonNode frequencies = call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES, Map.of("stage", "DEV",
+                "from", today.minusDays(10).toString(), "to", today.minusDays(1).toString(), "aggregation", "SUM",
+                "reaction", "R" + ORDER_REACTION + ",R" + BILLING_REACTION));
+        assertThat(names(frequencies.get("entries"), "key"))
+                .containsExactly("R" + ORDER_REACTION, "R" + BILLING_REACTION);
+        assertThat(frequencies.at("/query/filter/reaction").asString())
+                .isEqualTo("R" + ORDER_REACTION + ",R" + BILLING_REACTION);
+
+        JsonNode status = call(ReactionGraphMcpTools.GET_OBSERVER_STATUS, Map.of("system", "orders,BILLING"));
+        assertThat(status.at("/total").asInt()).isEqualTo(2);
+
+        try (McpTestClient client = connect(tokens.withRoles())) {
+            assertThat(client.call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES, Map.of("stage", "DEV",
+                    "from", today.minusDays(1).toString(), "to", today.minusDays(1).toString(), "aggregation", "SUM",
+                    "component", "order-service,no-such-service")).errorCode()).isEqualTo("COMPONENT_NOT_FOUND");
+        }
+    }
+
+    @Test
     void getReactionGraph() {
         JsonNode result = call(ReactionGraphMcpTools.GET_REACTION_GRAPH, Map.of("system", "ORDERS"));
 

@@ -61,9 +61,12 @@ public class ReactionCountMcpTools {
             The stage the question is about, e.g. PROD. Required: every stage has its own reaction observer, and \
             this server answers for its own stage only (source.stage, get_observer_status).""";
     private static final String SYSTEM_DESCRIPTION = """
-            Only reactions of this system, as named in the architecture repository, matched ignoring case.""";
-    private static final String COMPONENT_DESCRIPTION = "Only reactions of this component, matched exactly.";
-    private static final String REACTION_DESCRIPTION = "Only this reaction, e.g. R201.";
+            Only reactions of this system, as named in the architecture repository, matched ignoring case; several \
+            systems comma-separated (at most 50).""";
+    private static final String COMPONENT_DESCRIPTION = """
+            Only reactions of this component, matched exactly; several components comma-separated (at most 50).""";
+    private static final String REACTION_DESCRIPTION = """
+            Only this reaction, e.g. R201; several reactions comma-separated, e.g. R201,R305 (at most 50).""";
     private static final String INTERFACE_DESCRIPTION = """
             Only reactions triggered by or acting on this interface: its id (I14), its FQN as reported or the name \
             of a message type, which stands for all its variants. A message sent on several Kafka topics is one \
@@ -402,30 +405,29 @@ public class ReactionCountMcpTools {
     // which then counts against the same query timeout as the counts.
     private Filter filter(GraphNavigator navigator, String system, String component, String reaction,
                           String interfaceRef, String interfaceType) {
-        String systemName = ToolParameters.optional("system", system);
-        String componentName = ToolParameters.optional("component", component);
-        String reactionRef = ToolParameters.optional("reaction", reaction);
+        List<String> systems = ToolParameters.list("system", system);
+        List<String> components = ToolParameters.list("component", component);
+        List<String> reactionRefs = ToolParameters.list("reaction", reaction);
         String ifaceRef = ToolParameters.optional("interfaceRef", interfaceRef);
         String type = ToolParameters.optional("interfaceType", interfaceType);
         SubjectResolver.requireInterfaceRefFor(type, ifaceRef);
-        if (systemName != null) {
-            resolver.requireKnownSystem(navigator, systemName);
+        if (systems != null) {
+            resolver.requireKnownSystems(navigator, systems);
         }
-        if (componentName != null) {
-            resolver.requireKnownComponent(navigator, componentName);
+        if (components != null) {
+            resolver.requireKnownComponents(navigator, components);
         }
-        List<Long> reactionIds = null;
-        String reactionId = null;
-        if (reactionRef != null) {
-            long id = Ids.parseReaction(reactionRef).orElseThrow(() ->
-                    ToolParameters.invalid("Parameter 'reaction' must be a reaction id like R201."));
-            reactionIds = List.of(id);
-            reactionId = Ids.reaction(id);
-        }
+        List<Long> reactionIds = reactionRefs == null ? null : reactionRefs.stream()
+                .map(ref -> Ids.parseReaction(ref).orElseThrow(() -> ToolParameters.invalid(
+                        "Parameter 'reaction' must name reaction ids like R201, comma-separated; '%s' is none."
+                                .formatted(ref))))
+                .distinct().toList();
         List<Interface> interfaces = ifaceRef == null ? null : resolver.interfaces(navigator, ifaceRef, type);
-        return new Filter(new ReactionFilter(systemName, componentName, reactionIds,
+        return new Filter(new ReactionFilter(systems, components, reactionIds,
                 CountQueries.interfaceIds(interfaces)),
-                new CountFilter(systemName, componentName, reactionId,
+                new CountFilter(SubjectResolver.joined(systems), SubjectResolver.joined(components),
+                        reactionIds == null ? null : SubjectResolver.joined(reactionIds.stream().map(Ids::reaction)
+                                .toList()),
                         interfaces == null ? null : interfaces.stream().map(InterfaceRef::of).toList()));
     }
 }

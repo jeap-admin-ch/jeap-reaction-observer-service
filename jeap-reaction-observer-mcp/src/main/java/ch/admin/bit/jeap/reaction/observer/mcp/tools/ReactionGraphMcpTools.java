@@ -52,9 +52,10 @@ public class ReactionGraphMcpTools {
 
     private static final String SYSTEM_DESCRIPTION = """
             Name of a system as in the architecture repository, matched ignoring case, standing for all its \
-            components.""";
+            components. Several systems, comma-separated, stand for all of them (at most 50).""";
     private static final String COMPONENT_DESCRIPTION = """
-            Name of a component (the service that reported the reactions), matched exactly.""";
+            Name of a component (the service that reported the reactions), matched exactly. Several components, \
+            comma-separated, stand for all of them (at most 50).""";
     private static final String INTERFACE_DESCRIPTION = """
             An interface: its id (I14), its FQN as reported (e.g. a message type with variant, or \
             '<provider> <METHOD> <path>' for an HTTP operation), matched ignoring case, or the name of a message \
@@ -140,12 +141,12 @@ public class ReactionGraphMcpTools {
             @McpToolParam(required = false, description = OFFSET_DESCRIPTION) Integer offset,
             @McpToolParam(required = false, description = "Maximum number of reactions to return, 1 to "
                     + GRAPH_MAX_LIMIT + ". Default " + GRAPH_DEFAULT_LIMIT + ".") Integer limit) {
-        String systemName = ToolParameters.optional("system", system);
-        String componentName = ToolParameters.optional("component", component);
+        List<String> systems = ToolParameters.list("system", system);
+        List<String> components = ToolParameters.list("component", component);
         String ifaceRef = ToolParameters.optional("interfaceRef", interfaceRef);
         String type = ToolParameters.optional("interfaceType", interfaceType);
         SubjectResolver.requireExactlyOne("Pass exactly one of 'system', 'component' and 'interfaceRef'.",
-                systemName, componentName, ifaceRef);
+                SubjectResolver.joined(systems), SubjectResolver.joined(components), ifaceRef);
         SubjectResolver.requireInterfaceRefFor(type, ifaceRef);
         boolean superseded = ToolParameters.flag(includeSuperseded, false);
         long first = ToolParameters.offset(offset);
@@ -155,14 +156,14 @@ public class ReactionGraphMcpTools {
         GraphNavigator navigator = current.navigator();
         Subject subject;
         Set<Reaction> reactions;
-        if (systemName != null) {
-            resolver.requireKnownSystem(navigator, systemName);
-            subject = Subject.system(systemName);
-            reactions = select(navigator, SubjectResolver.ofSystem(systemName));
-        } else if (componentName != null) {
-            resolver.requireKnownComponent(navigator, componentName);
-            subject = Subject.component(componentName);
-            reactions = select(navigator, SubjectResolver.ofComponent(componentName));
+        if (systems != null) {
+            resolver.requireKnownSystems(navigator, systems);
+            subject = Subject.system(SubjectResolver.joined(systems));
+            reactions = select(navigator, SubjectResolver.ofSystems(systems));
+        } else if (components != null) {
+            resolver.requireKnownComponents(navigator, components);
+            subject = Subject.component(SubjectResolver.joined(components));
+            reactions = select(navigator, SubjectResolver.ofComponents(components));
         } else {
             List<Interface> interfaces = resolver.interfaces(navigator, ifaceRef, type);
             subject = Subject.interfaces(interfaces.stream().map(InterfaceRef::of).toList());
@@ -201,14 +202,14 @@ public class ReactionGraphMcpTools {
                     + ". Default " + DEFAULT_LIMIT + ".") Integer limit) {
         String text = ToolParameters.optional("query", query);
         String type = ToolParameters.optional("interfaceType", interfaceType);
-        String systemName = ToolParameters.optional("system", system);
-        String componentName = ToolParameters.optional("component", component);
+        List<String> systems = ToolParameters.list("system", system);
+        List<String> components = ToolParameters.list("component", component);
         long first = ToolParameters.offset(offset);
         int max = ToolParameters.limit(limit, DEFAULT_LIMIT, MAX_LIMIT);
 
         GraphView.Indexed current = graphView.current();
         GraphNavigator navigator = current.navigator();
-        Predicate<Reaction> ofSubject = subjectFilter(navigator, systemName, componentName);
+        Predicate<Reaction> ofSubject = subjectFilter(navigator, systems, components);
         InterfaceMatches matches = GraphQueries.interfaces(navigator, text, type, ofSubject, first, max);
         return new InterfaceSearchResult(sources.of(current.graph()), matches.total(), matches.interfaces(),
                 matches.nextOffset());
@@ -325,8 +326,8 @@ public class ReactionGraphMcpTools {
             @McpToolParam(required = false, description = OFFSET_DESCRIPTION) Integer offset,
             @McpToolParam(required = false, description = "Maximum number of components to return, 1 to "
                     + MAX_LIMIT + ". Default " + DEFAULT_LIMIT + ".") Integer limit) {
-        String systemName = ToolParameters.optional("system", system);
-        String componentName = ToolParameters.optional("component", component);
+        List<String> systems = ToolParameters.list("system", system);
+        List<String> components = ToolParameters.list("component", component);
         long first = ToolParameters.offset(offset);
         int max = ToolParameters.limit(limit, DEFAULT_LIMIT, MAX_LIMIT);
 
@@ -334,18 +335,9 @@ public class ReactionGraphMcpTools {
         GraphNavigator navigator = current.navigator();
         StatusData data = transactions.read(() -> new StatusData(frequencyRepository.identifiedComponents(),
                 clock.daysOver(frequencyRepository.aggregatedDays()), frequencyRepository.firstRawCountDay()));
-        Predicate<Reaction> ofSubject = null;
-        if (systemName != null) {
-            ofSubject = SubjectResolver.ofSystem(systemName);
-        }
-        if (componentName != null) {
-            Predicate<Reaction> ofComponent = SubjectResolver.ofComponent(componentName);
-            ofSubject = ofSubject == null ? ofComponent : ofSubject.and(ofComponent);
-        }
-        List<ComponentStatus> all = GraphQueries.componentStatus(navigator, data.components(), ofSubject);
-        if (all.isEmpty()) {
-            requireKnown(data.components(), systemName, componentName);
-        }
+        requireKnown(data.components(), systems, components);
+        List<ComponentStatus> all = GraphQueries.componentStatus(navigator, data.components(),
+                filter(systems, components));
         List<ComponentStatus> page = ResultPage.slice(all, first, max);
         Source source = sources.of(current.graph(), data.aggregatedDays().orElse(null),
                 clock.at(rawCountWindow.completeFrom(data.firstRawCountDay())));
@@ -355,12 +347,17 @@ public class ReactionGraphMcpTools {
     }
 
     // Like the other tools, rather than an empty list an agent cannot tell from a system without components
-    private static void requireKnown(List<IdentifiedComponent> components, String systemName, String componentName) {
-        if (componentName != null && components.stream().noneMatch(c -> componentName.equals(c.name()))) {
-            throw SubjectResolver.componentNotFound(componentName);
+    private static void requireKnown(List<IdentifiedComponent> identified, List<String> systems,
+                                     List<String> components) {
+        for (String component : components == null ? List.<String>of() : components) {
+            if (identified.stream().noneMatch(c -> component.equals(c.name()))) {
+                throw SubjectResolver.componentNotFound(component);
+            }
         }
-        if (systemName != null && components.stream().noneMatch(c -> systemName.equalsIgnoreCase(c.system()))) {
-            throw SubjectResolver.systemNotFound(systemName);
+        for (String system : systems == null ? List.<String>of() : systems) {
+            if (identified.stream().noneMatch(c -> system.equalsIgnoreCase(c.system()))) {
+                throw SubjectResolver.systemNotFound(system);
+            }
         }
     }
 
@@ -368,16 +365,23 @@ public class ReactionGraphMcpTools {
                               Optional<LocalDate> firstRawCountDay) {
     }
 
-    private Predicate<Reaction> subjectFilter(GraphNavigator navigator, String systemName, String componentName) {
-        Predicate<Reaction> filter = null;
-        if (systemName != null) {
-            resolver.requireKnownSystem(navigator, systemName);
-            filter = SubjectResolver.ofSystem(systemName);
+    private Predicate<Reaction> subjectFilter(GraphNavigator navigator, List<String> systems,
+                                              List<String> components) {
+        if (systems != null) {
+            resolver.requireKnownSystems(navigator, systems);
         }
-        if (componentName != null) {
-            resolver.requireKnownComponent(navigator, componentName);
-            Predicate<Reaction> ofComponent = SubjectResolver.ofComponent(componentName);
-            filter = filter == null ? ofComponent : filter.and(ofComponent);
+        if (components != null) {
+            resolver.requireKnownComponents(navigator, components);
+        }
+        return filter(systems, components);
+    }
+
+    /** Reactions of one of the systems and of one of the components; null when neither is given. */
+    private static Predicate<Reaction> filter(List<String> systems, List<String> components) {
+        Predicate<Reaction> filter = systems == null ? null : SubjectResolver.ofSystems(systems);
+        if (components != null) {
+            Predicate<Reaction> ofComponents = SubjectResolver.ofComponents(components);
+            filter = filter == null ? ofComponents : filter.and(ofComponents);
         }
         return filter;
     }

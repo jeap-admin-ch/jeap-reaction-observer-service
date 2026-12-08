@@ -39,6 +39,10 @@ read-only.
   are meant to be those of the architecture repository. Systems are also grouped and sorted ignoring case; a grouped
   entry shows the spelling most of its reactions report. An unknown system or component fails with
   `SYSTEM_NOT_FOUND` or `COMPONENT_NOT_FOUND`.
+- **Several values in one call.** `system` and `component` - and `reaction` in `get_reaction_frequencies` and
+  `get_recent_counts` - take up to 50 comma-separated values, e.g. `component=orders-service,billing-service` or
+  `reaction=R201,R305`, and stand for all of them. A single value works as before. `interfaceRef` takes one interface,
+  because an FQN can contain a comma.
 - **Interfaces.** Wherever a tool takes `interfaceRef`, it accepts an interface id (`I14`), the FQN as it was reported
   (matched ignoring case, e.g. `ch.example.OrderCreatedEvent/v2` or `orders-service GET /api/orders/{id}`), or the
   name of a message type, which stands for all its variants. `interfaceType` narrows an ambiguous name to one

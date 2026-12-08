@@ -67,7 +67,7 @@ class ReactionFrequencyRepositoryImplTest extends PostgresTestContainerBase {
     @Test
     void dailyCounts_takesTheHighestCountOfADayAggregatedTwice() {
         List<DailyReactionCount> counts = repository.dailyCounts(DAY1, DAY2,
-                new ReactionFilter(null, COMPONENT, null, null));
+                new ReactionFilter(null, List.of(COMPONENT), null, null));
 
         assertThat(counts).containsExactly(
                 new DailyReactionCount(R1, COMPONENT, "frequency-system", DAY1, 5, 1, 2),
@@ -76,9 +76,13 @@ class ReactionFrequencyRepositoryImplTest extends PostgresTestContainerBase {
     }
 
     @Test
-    void dailyCounts_filtersBySystemIgnoringCase() {
-        assertThat(repository.dailyCounts(DAY1, DAY2, new ReactionFilter("FREQUENCY-System", null, null, null)))
+    void dailyCounts_filtersBySystemsIgnoringCase() {
+        assertThat(repository.dailyCounts(DAY1, DAY2,
+                new ReactionFilter(List.of("FREQUENCY-System"), null, null, null)))
                 .extracting(DailyReactionCount::reactionId).containsOnly(R1);
+        assertThat(repository.dailyCounts(DAY1, DAY2,
+                new ReactionFilter(List.of("FREQUENCY-System", "Other-System"), null, null, null)))
+                .extracting(DailyReactionCount::reactionId).containsOnly(R1, R2);
     }
 
     @Test
@@ -120,7 +124,7 @@ class ReactionFrequencyRepositoryImplTest extends PostgresTestContainerBase {
     void recentCounts_sumsTheReportsOfABucket() {
         Instant from = TEN.toInstant();
         List<RecentReactionCount> counts = repository.recentCounts(from, from.plus(Duration.ofHours(1)),
-                Duration.ofMinutes(15), new ReactionFilter(null, COMPONENT, List.of(R1), null));
+                Duration.ofMinutes(15), new ReactionFilter(null, List.of(COMPONENT), List.of(R1), null));
 
         assertThat(counts).containsExactly(
                 new RecentReactionCount(R1, COMPONENT, "frequency-system", from, 2, 2, 0,
@@ -133,7 +137,7 @@ class ReactionFrequencyRepositoryImplTest extends PostgresTestContainerBase {
     void recentCounts_alignsBucketsToTheStartOfTheWindow() {
         Instant from = TEN.plusMinutes(5).toInstant();
         List<RecentReactionCount> counts = repository.recentCounts(from, from.plus(Duration.ofHours(1)),
-                Duration.ofHours(1), new ReactionFilter(null, COMPONENT, null, null));
+                Duration.ofHours(1), new ReactionFilter(null, List.of(COMPONENT), null, null));
 
         assertThat(counts).extracting(RecentReactionCount::reactionId, RecentReactionCount::bucketStart,
                         RecentReactionCount::count)

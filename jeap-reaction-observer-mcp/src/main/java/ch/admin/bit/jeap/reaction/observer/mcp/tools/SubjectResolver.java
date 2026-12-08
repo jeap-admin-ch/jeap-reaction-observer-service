@@ -9,6 +9,7 @@ import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Message;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Reaction;
 import org.springframework.stereotype.Component;
 
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -54,26 +55,44 @@ class SubjectResolver {
         return reaction -> component.equals(reaction.component());
     }
 
-    /** Fails unless a reaction was ever identified for the system. */
-    void requireKnownSystem(GraphNavigator navigator, String system) {
-        if (navigator.reactions().stream().anyMatch(ofSystem(system))) {
+    /** Reactions of one of the systems. */
+    static Predicate<Reaction> ofSystems(List<String> systems) {
+        return reaction -> reaction.system() != null && systems.stream().anyMatch(reaction.system()::equalsIgnoreCase);
+    }
+
+    /** Reactions of one of the components. */
+    static Predicate<Reaction> ofComponents(List<String> components) {
+        return reaction -> components.contains(reaction.component());
+    }
+
+    /** Fails unless a reaction was ever identified for each of the systems, naming the first unknown one. */
+    void requireKnownSystems(GraphNavigator navigator, List<String> systems) {
+        List<String> notInGraph = systems.stream()
+                .filter(system -> navigator.reactions().stream().noneMatch(ofSystem(system))).toList();
+        if (notInGraph.isEmpty()) {
             return;
         }
-        boolean known = transactions.read(() -> systemRepository.getSystemNames().stream()
-                .filter(Objects::nonNull).anyMatch(system::equalsIgnoreCase));
-        if (!known) {
-            throw systemNotFound(system);
+        List<String> known = transactions.read(() -> systemRepository.getSystemNames().stream()
+                .filter(Objects::nonNull).toList());
+        for (String system : notInGraph) {
+            if (known.stream().noneMatch(system::equalsIgnoreCase)) {
+                throw systemNotFound(system);
+            }
         }
     }
 
-    /** Fails unless a reaction was ever identified for the component. */
-    void requireKnownComponent(GraphNavigator navigator, String component) {
-        if (navigator.reactions().stream().anyMatch(ofComponent(component))) {
+    /** Fails unless a reaction was ever identified for each of the components, naming the first unknown one. */
+    void requireKnownComponents(GraphNavigator navigator, List<String> components) {
+        List<String> notInGraph = components.stream()
+                .filter(component -> navigator.reactions().stream().noneMatch(ofComponent(component))).toList();
+        if (notInGraph.isEmpty()) {
             return;
         }
-        boolean known = transactions.read(() -> componentRepository.getComponentNames().contains(component));
-        if (!known) {
-            throw componentNotFound(component);
+        Set<String> known = new HashSet<>(transactions.read(componentRepository::getComponentNames));
+        for (String component : notInGraph) {
+            if (!known.contains(component)) {
+                throw componentNotFound(component);
+            }
         }
     }
 
@@ -147,6 +166,11 @@ class SubjectResolver {
             throw ToolParameters.invalid("Parameter 'interfaceType' narrows 'interfaceRef' and needs it. To list "
                     + "the interfaces of a type, use find_interfaces.");
         }
+    }
+
+    /** The values of a list parameter as the result echoes them, or null. */
+    static String joined(List<String> values) {
+        return values == null ? null : String.join(",", values);
     }
 
     static void requireExactlyOne(String message, String... values) {

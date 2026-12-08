@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,6 +17,18 @@ class ToolParametersTest {
     void blankOptionalValuesAreAbsent() {
         assertThat(ToolParameters.optional("system", "  ")).isNull();
         assertThat(ToolParameters.optional("system", " orders ")).isEqualTo("orders");
+    }
+
+    @Test
+    void listsAreCommaSeparatedTrimmedAndWithoutDuplicates() {
+        assertThat(ToolParameters.list("component", " a-service, b-service ,,a-service "))
+                .containsExactly("a-service", "b-service");
+        assertThat(ToolParameters.list("component", "a-service")).containsExactly("a-service");
+        assertThat(ToolParameters.list("component", " , ")).isNull();
+        assertThat(ToolParameters.list("component", null)).isNull();
+        String tooMany = IntStream.rangeClosed(0, ToolParameters.MAX_VALUES).mapToObj(i -> "c" + i)
+                .collect(Collectors.joining(","));
+        assertInvalid(() -> ToolParameters.list("component", tooMany));
     }
 
     @Test

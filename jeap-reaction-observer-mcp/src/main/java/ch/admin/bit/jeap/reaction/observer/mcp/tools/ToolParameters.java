@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
@@ -22,6 +23,9 @@ final class ToolParameters {
      */
     static final int MAX_LENGTH = 4096;
 
+    /** Bounds the values of a comma-separated list parameter. */
+    static final int MAX_VALUES = 50;
+
     private ToolParameters() {
     }
 
@@ -36,6 +40,24 @@ final class ToolParameters {
     static String optional(String parameter, String value) {
         String trimmed = trimToNull(value);
         return trimmed == null ? null : checked(parameter, trimmed);
+    }
+
+    /**
+     * The values of a comma-separated list parameter, trimmed, without blanks and duplicates, in the order given; null
+     * when the parameter is absent or names no value. Lets an agent ask about several components or reactions in one
+     * call; a single value is a list of one.
+     */
+    static List<String> list(String parameter, String value) {
+        String text = optional(parameter, value);
+        if (text == null) {
+            return null;
+        }
+        List<String> values = Arrays.stream(text.split(",")).map(String::strip).filter(v -> !v.isEmpty())
+                .distinct().toList();
+        if (values.size() > MAX_VALUES) {
+            throw invalid("Parameter '%s' must not name more than %d values.".formatted(parameter, MAX_VALUES));
+        }
+        return values.isEmpty() ? null : values;
     }
 
     static long offset(Integer value) {

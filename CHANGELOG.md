@@ -16,7 +16,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - MCP: `interfaceType` without `interfaceRef` is rejected with `INVALID_PARAMETER` instead of being ignored, except in
   `find_interfaces`, where it is a filter of its own.
 - MCP: text parameters may be up to 4096 characters long.
-- Internal types: `InterfaceRef` has a `topic`.
+- Internal types: `InterfaceRef` has a `topic`; `ReactionFilter` has `systems` and `components` lists.
+
+### Added
+- MCP: `system` and `component`, and `reaction` in the count tools, take up to 50 comma-separated values, so that an
+  agent gets several components or reactions in one call.
 
 ## [13.5.0] - 2026-12-08
 

@@ -19,6 +19,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -147,13 +148,13 @@ class ReactionFrequencyRepositoryImpl implements ReactionFrequencyRepository {
     /** The conditions of the filter on the reaction {@code r}, each preceded by AND; appends their arguments. */
     private static String conditions(ReactionFilter filter, List<Object> args) {
         StringBuilder sql = new StringBuilder();
-        if (filter.system() != null) {
-            sql.append(" AND LOWER(r.system) = LOWER(?)\n");
-            args.add(filter.system());
+        if (filter.systems() != null) {
+            sql.append(" AND LOWER(r.system) = ANY(?)\n");
+            args.add(filter.systems().stream().map(system -> system.toLowerCase(Locale.ROOT)).toArray(String[]::new));
         }
-        if (filter.component() != null) {
-            sql.append(" AND r.component = ?\n");
-            args.add(filter.component());
+        if (filter.components() != null) {
+            sql.append(" AND r.component = ANY(?)\n");
+            args.add(filter.components().toArray(String[]::new));
         }
         if (filter.reactionIds() != null) {
             sql.append(" AND r.id = ANY(?)\n");
