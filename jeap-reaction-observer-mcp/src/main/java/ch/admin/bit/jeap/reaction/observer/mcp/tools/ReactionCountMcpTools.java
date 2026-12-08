@@ -66,12 +66,17 @@ public class ReactionCountMcpTools {
     private static final String REACTION_DESCRIPTION = "Only this reaction, e.g. R201.";
     private static final String INTERFACE_DESCRIPTION = """
             Only reactions triggered by or acting on this interface: its id (I14), its FQN as reported or the name \
-            of a message type, which stands for all its variants.""";
+            of a message type, which stands for all its variants. A message sent on several Kafka topics is one \
+            interface per topic; its FQN and its message type stand for all of them.""";
     private static final String INTERFACE_TYPE_DESCRIPTION = """
-            The observation type of interfaceRef, e.g. event, command or http_request, when the name is ambiguous.""";
+            The observation type of interfaceRef, e.g. event, command or http_request, when the name is ambiguous. \
+            Only together with interfaceRef.""";
     private static final String GROUP_BY_DESCRIPTION = """
             REACTION (default), COMPONENT or SYSTEM: sum the counts of the reactions of a component or a system \
-            per day before aggregating.""";
+            per day before aggregating. Systems are grouped ignoring case.""";
+    private static final String RECENT_GROUP_BY_DESCRIPTION = """
+            REACTION (default), COMPONENT or SYSTEM: sum the counts of the reactions of a component or a system \
+            per bucket. Systems are grouped ignoring case.""";
     private static final String OFFSET_DESCRIPTION = "Number of entries to skip. Default 0.";
     private static final String PAGING = """
              The result is paginated: total is the number of all entries; while nextOffset is set, call again with \
@@ -216,7 +221,7 @@ public class ReactionCountMcpTools {
                     Start of the window, a timestamp with offset, e.g. 2026-12-04T08:00:00+01:00.""") String from,
             @McpToolParam(required = false, description = "End of the window, exclusive. Default now.") String to,
             @McpToolParam(required = false, description = "Bucket size: 5m, 15m (default) or 1h.") String bucket,
-            @McpToolParam(required = false, description = GROUP_BY_DESCRIPTION) String groupBy,
+            @McpToolParam(required = false, description = RECENT_GROUP_BY_DESCRIPTION) String groupBy,
             @McpToolParam(required = false, description = SYSTEM_DESCRIPTION) String system,
             @McpToolParam(required = false, description = COMPONENT_DESCRIPTION) String component,
             @McpToolParam(required = false, description = REACTION_DESCRIPTION) String reaction,
@@ -402,6 +407,7 @@ public class ReactionCountMcpTools {
         String reactionRef = ToolParameters.optional("reaction", reaction);
         String ifaceRef = ToolParameters.optional("interfaceRef", interfaceRef);
         String type = ToolParameters.optional("interfaceType", interfaceType);
+        SubjectResolver.requireInterfaceRefFor(type, ifaceRef);
         if (systemName != null) {
             resolver.requireKnownSystem(navigator, systemName);
         }

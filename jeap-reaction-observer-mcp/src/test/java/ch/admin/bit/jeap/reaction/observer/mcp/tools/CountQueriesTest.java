@@ -122,6 +122,43 @@ class CountQueriesTest {
     }
 
     @Test
+    void frequencies_groupBySystemIgnoresCaseAndShowsTheSpellingOfMostReactions() {
+        List<DailyReactionCount> counts = List.of(
+                new DailyReactionCount(11, "a-service", "wvs", D1, 4, 1, 1),
+                new DailyReactionCount(12, "a-service", "wvs", D1, 2, 1, 1),
+                new DailyReactionCount(13, "b-service", "WVS", D1, 1, 1, 1));
+
+        Frequencies frequencies = CountQueries.frequencies(navigator, counts, new TreeSet<>(List.of(D1)), D1, D1,
+                Aggregation.SUM, GroupBy.SYSTEM);
+
+        assertThat(frequencies.entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.key()).isEqualTo("wvs");
+            assertThat(entry.system()).isEqualTo("wvs");
+            assertThat(entry.reactions()).isEqualTo(3);
+            assertThat(entry.value()).isEqualTo(7.0);
+        });
+    }
+
+    @Test
+    void recent_groupBySystemIgnoresCase() {
+        Instant start = Instant.parse("2026-12-04T08:00:00Z");
+        Instant end = start.plus(Duration.ofMinutes(5));
+        List<RecentReactionCount> counts = List.of(
+                new RecentReactionCount(11, "a-service", "WVS", start, 2, 1, 0, end, end),
+                new RecentReactionCount(12, "b-service", "wvs", start, 3, 1, 0, end, end));
+
+        List<RecentEntry> entries = CountQueries.recent(navigator, counts, GroupBy.SYSTEM, Duration.ofMinutes(15),
+                start.plus(Duration.ofHours(1)), start.plus(Duration.ofHours(1)), UTC);
+
+        // One reaction each: the tie goes to the first spelling in natural order, capitals first
+        assertThat(entries).singleElement().satisfies(entry -> {
+            assertThat(entry.key()).isEqualTo("WVS");
+            assertThat(entry.total()).isEqualTo(5);
+            assertThat(entry.reactions()).isEqualTo(2);
+        });
+    }
+
+    @Test
     void frequencies_warnOfAChangedModelVersion() {
         List<DailyReactionCount> counts = List.of(
                 new DailyReactionCount(11, "order-service", "orders", D1, 4, 1, 1),

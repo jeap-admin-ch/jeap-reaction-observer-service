@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.6.0] - 2026-12-08
+
+### Changed
+- MCP: interfaces carry the `topic` of a message, so that the same message on several Kafka topics is told apart;
+  `find_interfaces` also matches and orders by the topic.
+- MCP: systems are grouped (`groupBy=SYSTEM`) and sorted ignoring case, as the `system` filter already matched them.
+- MCP: `get_observer_status` fails with `SYSTEM_NOT_FOUND` or `COMPONENT_NOT_FOUND` for an unknown name instead of
+  returning an empty list.
+- MCP: `interfaceType` without `interfaceRef` is rejected with `INVALID_PARAMETER` instead of being ignored, except in
+  `find_interfaces`, where it is a filter of its own.
+- MCP: text parameters may be up to 4096 characters long.
+- Internal types: `InterfaceRef` has a `topic`.
+
 ## [13.5.0] - 2026-12-08
 
 ### Changed

@@ -19,6 +19,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -27,6 +28,7 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.ToLongFunction;
 
 /**
  * The answers of the count tools, computed from the counts read from the database and the graph. Free of MCP, Spring
@@ -94,7 +96,8 @@ public final class CountQueries {
                                    Aggregation aggregation, GroupBy groupBy) {
         Map<String, List<DailyReactionCount>> groups = new LinkedHashMap<>();
         for (DailyReactionCount count : counts) {
-            groups.computeIfAbsent(keyOf(count, groupBy), key -> new ArrayList<>()).add(count);
+            groups.computeIfAbsent(groupKey(groupBy, count.reactionId(), count.component(), count.system()),
+                    key -> new ArrayList<>()).add(count);
         }
         List<FrequencyEntry> entries = new ArrayList<>();
         for (Map.Entry<String, List<DailyReactionCount>> group : groups.entrySet()) {
@@ -149,16 +152,42 @@ public final class CountQueries {
         counts.forEach(count -> reactionIds.add(count.reactionId()));
         ReactionRef reaction = groupBy == GroupBy.REACTION ? reactionRef(navigator, any) : null;
         String component = groupBy == GroupBy.SYSTEM ? null : any.component();
-        return new FrequencyEntry(key, reaction, component, any.system(), reactionIds.size(), value, counted, zero,
-                notReported, aggregation == Aggregation.DAILY ? days : null);
+        String system = groupBy == GroupBy.SYSTEM
+                ? systemSpelling(counts, DailyReactionCount::reactionId, DailyReactionCount::system) : any.system();
+        return new FrequencyEntry(groupBy == GroupBy.SYSTEM ? system : key, reaction, component, system,
+                reactionIds.size(), value, counted, zero, notReported, aggregation == Aggregation.DAILY ? days : null);
     }
 
-    private static String keyOf(DailyReactionCount count, GroupBy groupBy) {
+    /**
+     * The key of the group of a count. Systems are grouped ignoring case, as the system parameter matches them:
+     * otherwise a system that some of its components report in capitals would be split into two groups.
+     */
+    private static String groupKey(GroupBy groupBy, long reactionId, String component, String system) {
         return switch (groupBy) {
-            case REACTION -> Ids.reaction(count.reactionId());
-            case COMPONENT -> count.component();
-            case SYSTEM -> count.system();
+            case REACTION -> Ids.reaction(reactionId);
+            case COMPONENT -> component;
+            case SYSTEM -> system == null ? null : system.toLowerCase(Locale.ROOT);
         };
+    }
+
+    /** The spelling of the system of a group that most of its reactions report, the first in natural order on a tie. */
+    private static <T> String systemSpelling(List<T> counts, ToLongFunction<T> reactionId, Function<T, String> system) {
+        Map<String, Set<Long>> reactionsBySpelling = new TreeMap<>();
+        for (T count : counts) {
+            String spelling = system.apply(count);
+            if (spelling != null) {
+                reactionsBySpelling.computeIfAbsent(spelling, s -> new HashSet<>()).add(reactionId.applyAsLong(count));
+            }
+        }
+        String preferred = null;
+        int most = 0;
+        for (Map.Entry<String, Set<Long>> spelling : reactionsBySpelling.entrySet()) {
+            if (spelling.getValue().size() > most) {
+                preferred = spelling.getKey();
+                most = spelling.getValue().size();
+            }
+        }
+        return preferred;
     }
 
     private static List<Caveat> caveats(List<DailyReactionCount> counts) {
@@ -220,12 +249,8 @@ public final class CountQueries {
                                     Duration bucket, Instant to, Instant now, Function<Instant, OffsetDateTime> at) {
         Map<String, List<RecentReactionCount>> groups = new LinkedHashMap<>();
         for (RecentReactionCount count : counts) {
-            String key = switch (groupBy) {
-                case REACTION -> Ids.reaction(count.reactionId());
-                case COMPONENT -> count.component();
-                case SYSTEM -> count.system();
-            };
-            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(count);
+            groups.computeIfAbsent(groupKey(groupBy, count.reactionId(), count.component(), count.system()),
+                    k -> new ArrayList<>()).add(count);
         }
         // Reports arrive after the end of their interval, so the latest interval can still be missing reports.
         Instant complete = counts.stream().map(RecentReactionCount::lastReportEnd).filter(Objects::nonNull)
@@ -257,8 +282,12 @@ public final class CountQueries {
             RecentReactionCount any = group.getValue().getFirst();
             ReactionRef reaction = groupBy == GroupBy.REACTION
                     ? reactionRef(navigator, any.reactionId(), any.component(), any.system()) : null;
-            entries.add(new RecentEntry(group.getKey(), reaction, groupBy == GroupBy.SYSTEM ? null : any.component(),
-                    any.system(), reactionIds.size(), total, at.apply(lastReport), at.apply(lastCounted), buckets));
+            String system = groupBy == GroupBy.SYSTEM
+                    ? systemSpelling(group.getValue(), RecentReactionCount::reactionId, RecentReactionCount::system)
+                    : any.system();
+            entries.add(new RecentEntry(groupBy == GroupBy.SYSTEM ? system : group.getKey(), reaction,
+                    groupBy == GroupBy.SYSTEM ? null : any.component(), system, reactionIds.size(), total,
+                    at.apply(lastReport), at.apply(lastCounted), buckets));
         }
         entries.sort(Comparator.comparingLong(RecentEntry::total).reversed().thenComparing(RecentEntry::key, KEYS));
         return entries;

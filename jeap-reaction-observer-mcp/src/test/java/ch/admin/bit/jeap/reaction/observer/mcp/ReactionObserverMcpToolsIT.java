@@ -94,6 +94,26 @@ class ReactionObserverMcpToolsIT extends McpIntegrationTestBase {
     }
 
     @Test
+    void unknownNamesAndAnInterfaceTypeWithoutInterfaceAreRejected() {
+        try (McpTestClient client = connect(tokens.withRoles())) {
+            assertThat(client.call(ReactionGraphMcpTools.GET_OBSERVER_STATUS, Map.of("system", "no-such-system"))
+                    .errorCode()).isEqualTo("SYSTEM_NOT_FOUND");
+            assertThat(client.call(ReactionGraphMcpTools.GET_OBSERVER_STATUS, Map.of("component", "no-such-service"))
+                    .errorCode()).isEqualTo("COMPONENT_NOT_FOUND");
+            // A known system and a known component of another system: an empty answer, not an error
+            JsonNode mismatch = json.readTree(client.call(ReactionGraphMcpTools.GET_OBSERVER_STATUS,
+                    Map.of("system", "orders", "component", "billing-service")).text());
+            assertThat(mismatch.at("/total").asInt()).isZero();
+            assertThat(client.call(ReactionGraphMcpTools.GET_REACTION_GRAPH,
+                    Map.of("system", "orders", "interfaceType", "event")).errorCode())
+                    .isEqualTo("INVALID_PARAMETER");
+            assertThat(client.call(ReactionCountMcpTools.GET_RECENT_COUNTS, Map.of("stage", "DEV",
+                    "from", rawCountStart.toOffsetDateTime().toString(), "component", "order-service",
+                    "interfaceType", "event")).errorCode()).isEqualTo("INVALID_PARAMETER");
+        }
+    }
+
+    @Test
     void getReactionGraph() {
         JsonNode result = call(ReactionGraphMcpTools.GET_REACTION_GRAPH, Map.of("system", "ORDERS"));
 
@@ -104,6 +124,7 @@ class ReactionObserverMcpToolsIT extends McpIntegrationTestBase {
         assertThat(names(result.at("/reactions/0/actions"), null)).containsExactly("I" + SHIPPED);
         assertThat(names(result.get("interfaces"), "fqn"))
                 .containsExactly("ch.example.OrderCreatedEvent", "ch.example.OrderShippedEvent");
+        assertThat(result.at("/interfaces/0").has("topic")).isTrue();
     }
 
     @Test

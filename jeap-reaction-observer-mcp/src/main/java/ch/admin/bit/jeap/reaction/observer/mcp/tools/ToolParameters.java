@@ -17,9 +17,10 @@ import static ch.admin.bit.jeap.reaction.observer.mcp.tools.ToolErrorCodes.INVAL
 final class ToolParameters {
 
     /**
-     * Long enough for the FQN of an interface, which can be up to 1024 characters long, and still bounded.
+     * Bounds every text parameter. The FQN of an interface has no length limit of its own, so this leaves room for
+     * long HTTP paths; an interface with an even longer FQN can still be passed by its id.
      */
-    static final int MAX_LENGTH = 1024;
+    static final int MAX_LENGTH = 4096;
 
     private ToolParameters() {
     }

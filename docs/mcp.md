@@ -36,11 +36,17 @@ read-only.
 - **Ids are ids of the stage.** Reactions are `R<number>`, interfaces `I<number>`, as in the API v2. They are database
   ids and differ between stages.
 - **Names.** A system is matched ignoring case, a component exactly. They are the names the components report, which
-  are meant to be those of the architecture repository.
+  are meant to be those of the architecture repository. Systems are also grouped and sorted ignoring case; a grouped
+  entry shows the spelling most of its reactions report. An unknown system or component fails with
+  `SYSTEM_NOT_FOUND` or `COMPONENT_NOT_FOUND`.
 - **Interfaces.** Wherever a tool takes `interfaceRef`, it accepts an interface id (`I14`), the FQN as it was reported
   (matched ignoring case, e.g. `ch.example.OrderCreatedEvent/v2` or `orders-service GET /api/orders/{id}`), or the
   name of a message type, which stands for all its variants. `interfaceType` narrows an ambiguous name to one
-  observation type, e.g. `event`.
+  observation type, e.g. `event`, and is rejected without `interfaceRef`; only `find_interfaces` takes it as a filter
+  of its own.
+- **Topics.** A message sent on several Kafka topics is one interface per topic (see
+  [Message identity across Kafka topics](architecture.md#message-identity-across-kafka-topics)). Every interface of a
+  message carries its `topic`, `null` when it is unknown; its FQN and its message type stand for all its topics.
 - **Superseded reactions.** When a component moves to a later reaction model version, a reaction can be reported
   anew; the earlier one gets the status `SUPERSEDED` (see [Lineage and status](architecture.md#lineage-and-status)).
   The graph tools leave such reactions out unless `includeSuperseded` is `true`, and say how many they left out.
@@ -80,7 +86,7 @@ interface, the reactions it triggers and those acting on it are returned.
 
 | Parameter             | Description                                                                          |
 | --------------------- | ------------------------------------------------------------------------------------ |
-| `query`               | A part of the FQN or of the message type, ignoring case                              |
+| `query`               | A part of the FQN, of the message type or of the topic, ignoring case                |
 | `interfaceType`       | Only interfaces of this observation type                                             |
 | `system`, `component` | Only interfaces the reactions of this system or component are triggered by or act on |
 | `offset`, `limit`     | Paging, `limit` `1`-`200`, default `50`                                              |
@@ -151,7 +157,7 @@ reactions).
 | `from`                                                             | yes          | Start of the window, a timestamp with offset, e.g. `2026-12-04T08:00:00+01:00` |
 | `to`                                                               | no           | End of the window, exclusive, default now; at most 48 hours after `from`       |
 | `bucket`                                                           | no           | `5m`, `15m` (default) or `1h`, aligned to `from`                               |
-| `groupBy`                                                          | no           | `REACTION` (default), `COMPONENT` or `SYSTEM`                                  |
+| `groupBy`                                                          | no           | `REACTION` (default), `COMPONENT` or `SYSTEM`, summed per bucket               |
 | `system`, `component`, `reaction`, `interfaceRef`, `interfaceType` | at least one | Filters, combined with AND                                                     |
 | `offset`, `limit`                                                  | no           | Paging, `limit` `1`-`100`, default `20`                                        |
 

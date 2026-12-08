@@ -62,9 +62,7 @@ class SubjectResolver {
         boolean known = transactions.read(() -> systemRepository.getSystemNames().stream()
                 .filter(Objects::nonNull).anyMatch(system::equalsIgnoreCase));
         if (!known) {
-            throw new McpToolException(SYSTEM_NOT_FOUND, ("No reaction was ever observed for the system '%s'. Pass "
-                    + "the system name of the architecture repository, not an alias, or use get_observer_status "
-                    + "to list the components and their systems.").formatted(system));
+            throw systemNotFound(system);
         }
     }
 
@@ -75,10 +73,20 @@ class SubjectResolver {
         }
         boolean known = transactions.read(() -> componentRepository.getComponentNames().contains(component));
         if (!known) {
-            throw new McpToolException(COMPONENT_NOT_FOUND, ("No reaction was ever observed for the component "
-                    + "'%s'. Component names are matched exactly; use get_observer_status to list the components.")
-                    .formatted(component));
+            throw componentNotFound(component);
         }
+    }
+
+    static McpToolException systemNotFound(String system) {
+        return new McpToolException(SYSTEM_NOT_FOUND, ("No reaction was ever observed for the system '%s'. Pass the "
+                + "system name of the architecture repository, not an alias, or use get_observer_status without "
+                + "filters to list the components and their systems.").formatted(system));
+    }
+
+    static McpToolException componentNotFound(String component) {
+        return new McpToolException(COMPONENT_NOT_FOUND, ("No reaction was ever observed for the component '%s'. "
+                + "Component names are matched exactly; use get_observer_status without filters to list the "
+                + "components.").formatted(component));
     }
 
     /** The interfaces the parameter names, in the order of the graph; never empty. */
@@ -128,6 +136,17 @@ class SubjectResolver {
             reactions.addAll(navigator.emittedBy(iface));
         }
         return reactions;
+    }
+
+    /**
+     * Fails when interfaceType is given without interfaceRef: it narrows an ambiguous interfaceRef and filters
+     * nothing on its own, so a call that relied on it as a filter would silently get an unfiltered answer.
+     */
+    static void requireInterfaceRefFor(String interfaceType, String interfaceRef) {
+        if (interfaceType != null && interfaceRef == null) {
+            throw ToolParameters.invalid("Parameter 'interfaceType' narrows 'interfaceRef' and needs it. To list "
+                    + "the interfaces of a type, use find_interfaces.");
+        }
     }
 
     static void requireExactlyOne(String message, String... values) {

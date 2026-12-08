@@ -108,6 +108,7 @@ public final class GraphQueries {
                 .filter(iface -> needle == null || matches(iface, needle))
                 .filter(iface -> ofSubject == null || usedBy(navigator, iface, ofSubject))
                 .sorted(Comparator.comparing(Interface::fqn, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                        .thenComparing(GraphQueries::topicOf, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER))
                         .thenComparingLong(Interface::id))
                 .toList();
         List<InterfaceUsage> page = ResultPage.slice(found, offset, limit).stream()
@@ -117,11 +118,19 @@ public final class GraphQueries {
     }
 
     private static boolean matches(Interface iface, String needle) {
-        if (iface.fqn() != null && iface.fqn().toLowerCase(Locale.ROOT).contains(needle)) {
+        if (contains(iface.fqn(), needle)) {
             return true;
         }
-        return iface instanceof Message message && message.messageType() != null
-                && message.messageType().toLowerCase(Locale.ROOT).contains(needle);
+        return iface instanceof Message message
+                && (contains(message.messageType(), needle) || contains(message.topic(), needle));
+    }
+
+    private static boolean contains(String value, String needle) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(needle);
+    }
+
+    private static String topicOf(Interface iface) {
+        return iface instanceof Message message ? message.topic() : null;
     }
 
     // Like the usage, only by reactions that are not superseded: otherwise an interface would be listed for a subject
@@ -332,7 +341,9 @@ public final class GraphQueries {
             result.add(new ComponentStatus(component.name(), component.system(), component.reactions(),
                     reactions.size(), lastObserved, !reactions.isEmpty()));
         }
-        result.sort(Comparator.comparing(ComponentStatus::system, Comparator.nullsLast(String::compareTo))
+        // Ignoring case, like the system parameter: a system some components report in capitals is not sorted apart
+        result.sort(Comparator.comparing(ComponentStatus::system,
+                        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder())))
                 .thenComparing(ComponentStatus::name));
         return result;
     }

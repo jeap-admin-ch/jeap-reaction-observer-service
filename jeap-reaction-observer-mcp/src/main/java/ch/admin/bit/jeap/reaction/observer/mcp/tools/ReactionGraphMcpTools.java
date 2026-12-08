@@ -58,9 +58,11 @@ public class ReactionGraphMcpTools {
     private static final String INTERFACE_DESCRIPTION = """
             An interface: its id (I14), its FQN as reported (e.g. a message type with variant, or \
             '<provider> <METHOD> <path>' for an HTTP operation), matched ignoring case, or the name of a message \
-            type, which stands for all its variants.""";
+            type, which stands for all its variants. A message sent on several Kafka topics is one interface per \
+            topic; its FQN and its message type stand for all of them.""";
     private static final String INTERFACE_TYPE_DESCRIPTION = """
-            Only interfaces of this observation type, e.g. event, command or http_request.""";
+            The observation type of interfaceRef, e.g. event, command or http_request, when the name is ambiguous. \
+            Only together with interfaceRef.""";
     private static final String INCLUDE_SUPERSEDED_DESCRIPTION = """
             Also return SUPERSEDED reactions, those presumably replaced by a reaction of a later reaction model \
             version. Default false.""";
@@ -144,6 +146,7 @@ public class ReactionGraphMcpTools {
         String type = ToolParameters.optional("interfaceType", interfaceType);
         SubjectResolver.requireExactlyOne("Pass exactly one of 'system', 'component' and 'interfaceRef'.",
                 systemName, componentName, ifaceRef);
+        SubjectResolver.requireInterfaceRefFor(type, ifaceRef);
         boolean superseded = ToolParameters.flag(includeSuperseded, false);
         long first = ToolParameters.offset(offset);
         int max = ToolParameters.limit(limit, GRAPH_DEFAULT_LIMIT, GRAPH_MAX_LIMIT);
@@ -173,8 +176,9 @@ public class ReactionGraphMcpTools {
     @McpTool(name = FIND_INTERFACES, title = "Find interfaces",
             description = """
                     Searches the interfaces of the graph: events, commands, HTTP operations and interfaces of \
-                    other observation types. query matches a part of the FQN or of the message type, ignoring \
-                    case; system and component keep the interfaces their reactions are triggered by or act on. \
+                    other observation types. query matches a part of the FQN, of the message type or of the topic, \
+                    ignoring case; system and component keep the interfaces their reactions are triggered by or \
+                    act on. A message sent on several Kafka topics is listed once per topic, with its topic. \
                     Without any filter all interfaces are listed. Every interface has its id, to pass to the other \
                     tools, and how it is used: the number of active reactions that act on it (emittedBy) and that \
                     it triggers (triggers), with their components. An HTTP operation with callerNamed true was \
@@ -184,9 +188,12 @@ public class ReactionGraphMcpTools {
                     destructiveHint = false, idempotentHint = true, openWorldHint = false))
     @SuppressWarnings("java:S107")
     public InterfaceSearchResult findInterfaces(
-            @McpToolParam(required = false, description = "A part of the FQN or the message type, ignoring case.")
+            @McpToolParam(required = false, description = """
+                    A part of the FQN, of the message type or of the Kafka topic of a message, ignoring case.""")
             String query,
-            @McpToolParam(required = false, description = INTERFACE_TYPE_DESCRIPTION) String interfaceType,
+            @McpToolParam(required = false, description = """
+                    Only interfaces of this observation type, e.g. event, command or http_request.""")
+            String interfaceType,
             @McpToolParam(required = false, description = SYSTEM_DESCRIPTION) String system,
             @McpToolParam(required = false, description = COMPONENT_DESCRIPTION) String component,
             @McpToolParam(required = false, description = OFFSET_DESCRIPTION) Integer offset,
@@ -232,6 +239,7 @@ public class ReactionGraphMcpTools {
         String type = ToolParameters.optional("interfaceType", interfaceType);
         SubjectResolver.requireExactlyOne("Pass exactly one of 'reaction' and 'interfaceRef'.", reactionRef,
                 ifaceRef);
+        SubjectResolver.requireInterfaceRefFor(type, ifaceRef);
         int steps = ToolParameters.range("depth", depth, 2, 1, MAX_DEPTH);
         boolean superseded = ToolParameters.flag(includeSuperseded, false);
 
@@ -276,6 +284,7 @@ public class ReactionGraphMcpTools {
         String type = ToolParameters.optional("interfaceType", interfaceType);
         SubjectResolver.requireExactlyOne("Pass exactly one of 'interfaceRef' and 'reaction'.", ifaceRef,
                 reactionRef);
+        SubjectResolver.requireInterfaceRefFor(type, ifaceRef);
         int steps = ToolParameters.range("depth", depth, 1, 1, MAX_DEPTH);
         boolean superseded = ToolParameters.flag(includeSuperseded, false);
 
@@ -306,7 +315,8 @@ public class ReactionGraphMcpTools {
                     daily counts (aggregatedDays) and from when the raw counts are complete (rawCountsFrom). \
                     releasedReactionModelVersion is the highest reaction model version this observer supports. \
                     Use it first to learn the system and component names and the windows the count tools accept. \
-                    Components are ordered by system and name.""" + PAGING,
+                    An unknown system or component fails with SYSTEM_NOT_FOUND or COMPONENT_NOT_FOUND. Components \
+                    are ordered by system, ignoring case, and name.""" + PAGING,
             annotations = @McpTool.McpAnnotations(title = "Get observer status", readOnlyHint = true,
                     destructiveHint = false, idempotentHint = true, openWorldHint = false))
     public ObserverStatusResult getObserverStatus(
@@ -333,12 +343,25 @@ public class ReactionGraphMcpTools {
             ofSubject = ofSubject == null ? ofComponent : ofSubject.and(ofComponent);
         }
         List<ComponentStatus> all = GraphQueries.componentStatus(navigator, data.components(), ofSubject);
+        if (all.isEmpty()) {
+            requireKnown(data.components(), systemName, componentName);
+        }
         List<ComponentStatus> page = ResultPage.slice(all, first, max);
         Source source = sources.of(current.graph(), data.aggregatedDays().orElse(null),
                 clock.at(rawCountWindow.completeFrom(data.firstRawCountDay())));
         return new ObserverStatusResult(source, ObservationTypeCatalog.RELEASED.releasedModelVersion(),
                 navigator.reactions().size(), navigator.interfaces().size(), all.size(), page,
                 ResultPage.nextOffset(page.size(), all.size(), first));
+    }
+
+    // Like the other tools, rather than an empty list an agent cannot tell from a system without components
+    private static void requireKnown(List<IdentifiedComponent> components, String systemName, String componentName) {
+        if (componentName != null && components.stream().noneMatch(c -> componentName.equals(c.name()))) {
+            throw SubjectResolver.componentNotFound(componentName);
+        }
+        if (systemName != null && components.stream().noneMatch(c -> systemName.equalsIgnoreCase(c.system()))) {
+            throw SubjectResolver.systemNotFound(systemName);
+        }
     }
 
     private record StatusData(List<IdentifiedComponent> components, Optional<DayRange> aggregatedDays,

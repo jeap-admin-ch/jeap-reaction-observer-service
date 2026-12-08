@@ -16,6 +16,7 @@ import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Graph;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Message;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Node;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Reaction;
+import ch.admin.bit.jeap.reaction.observer.domain.models.graph.ReactionStatus;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.SemanticType;
 import org.junit.jupiter.api.Test;
 
@@ -207,10 +208,41 @@ class GraphQueriesTest {
     }
 
     @Test
+    void componentStatus_ordersSystemsIgnoringCase() {
+        List<ComponentStatus> status = GraphQueries.componentStatus(navigator, List.of(
+                new IdentifiedComponent("x-service", "billing", 1),
+                new IdentifiedComponent("y-service", "WVS", 1),
+                new IdentifiedComponent("z-service", "agir", 1)), null);
+
+        assertThat(status).extracting(ComponentStatus::system).containsExactly("agir", "billing", "WVS");
+    }
+
+    @Test
+    void interfaces_tellTheTopicsOfAMessageApart() {
+        Message onOrders = new Message(31, "event", "ch.example.PaymentEvent", "ch.example.PaymentEvent", null,
+                SemanticType.EVENT, "payments-orders");
+        Message onBilling = new Message(32, "event", "ch.example.PaymentEvent", "ch.example.PaymentEvent", null,
+                SemanticType.EVENT, "payments-billing");
+        Reaction emitter = Reaction.builder().id(41).component("payment-service").system("payments")
+                .status(ReactionStatus.ACTIVE).build();
+        List<Node> nodes = List.of(onOrders, onBilling, emitter);
+        List<Edge> edges = List.of(new Action(emitter, onOrders), new Action(emitter, onBilling));
+        GraphNavigator withTopics = GraphNavigator.of(new Graph(nodes, edges));
+
+        InterfaceMatches byName = GraphQueries.interfaces(withTopics, "PaymentEvent", null, null, 0, 10);
+        assertThat(byName.interfaces()).extracting(usage -> usage.anInterface().topic())
+                .containsExactly("payments-billing", "payments-orders");
+
+        InterfaceMatches byTopic = GraphQueries.interfaces(withTopics, "ORDERS", null, null, 0, 10);
+        assertThat(byTopic.interfaces()).singleElement()
+                .satisfies(usage -> assertThat(usage.anInterface().id()).isEqualTo("I31"));
+    }
+
+    @Test
     void interfaceRefs() {
         assertThat(InterfaceRef.of(I3)).isEqualTo(new InterfaceRef("I3", "http_request",
-                "//payments.example GET /api/pay", InterfaceRef.HTTP_OPERATION, null, null, "//payments.example",
-                "GET", "/api/pay"));
+                "//payments.example GET /api/pay", InterfaceRef.HTTP_OPERATION, null, null, null,
+                "//payments.example", "GET", "/api/pay"));
         assertThat(InterfaceRef.of(I1).fqn()).isEqualTo("ch.example.OrderCreatedEvent");
     }
 }
