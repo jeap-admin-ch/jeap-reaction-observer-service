@@ -1,19 +1,24 @@
 package ch.admin.bit.jeap.reaction.observer.mcp;
 
+import ch.admin.bit.jeap.reaction.observer.mcp.tools.McpStage;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
+import org.springframework.core.Ordered;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 class ReactionObserverMcpEnvironmentPostProcessorTest {
+
+    private static final String STAGE = McpStage.PROPERTY;
 
     private final ReactionObserverMcpEnvironmentPostProcessor postProcessor =
             new ReactionObserverMcpEnvironmentPostProcessor();
 
     @Test
     void contributesTheServerDefaults() {
-        MockEnvironment environment = new MockEnvironment().withProperty("jeap.reaction.observer.mcp.stage", "DEV");
+        MockEnvironment environment = new MockEnvironment().withProperty(STAGE, "DEV");
 
         postProcessor.postProcessEnvironment(environment, new SpringApplication());
 
@@ -31,7 +36,7 @@ class ReactionObserverMcpEnvironmentPostProcessorTest {
 
     @Test
     void theInstructionsNameTheStage() {
-        MockEnvironment environment = new MockEnvironment().withProperty("jeap.reaction.observer.mcp.stage", " prod ");
+        MockEnvironment environment = new MockEnvironment().withProperty(STAGE, " prod ");
 
         postProcessor.postProcessEnvironment(environment, new SpringApplication());
 
@@ -40,9 +45,27 @@ class ReactionObserverMcpEnvironmentPostProcessorTest {
     }
 
     @Test
+    void failsTheStartup_withoutAStageAtThisPoint() {
+        MockEnvironment withoutStage = new MockEnvironment();
+        MockEnvironment blankStage = new MockEnvironment().withProperty(STAGE, " ");
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> postProcessor.postProcessEnvironment(withoutStage, new SpringApplication()))
+                .withMessageContaining(STAGE);
+        assertThatIllegalStateException()
+                .isThrownBy(() -> postProcessor.postProcessEnvironment(blankStage, new SpringApplication()));
+    }
+
+    @Test
+    void runsAfterTheConfigurationDataIsLoaded() {
+        assertThat(postProcessor.getOrder()).isEqualTo(Ordered.LOWEST_PRECEDENCE);
+    }
+
+    @Test
     void opensTheToolsToEveryCaller_untilAnInstanceRequiresAToken() {
-        MockEnvironment open = new MockEnvironment();
-        MockEnvironment closed = new MockEnvironment().withProperty("jeap.mcp.security.anonymous-access", "false");
+        MockEnvironment open = new MockEnvironment().withProperty(STAGE, "DEV");
+        MockEnvironment closed = new MockEnvironment().withProperty(STAGE, "DEV")
+                .withProperty("jeap.mcp.security.anonymous-access", "false");
 
         postProcessor.postProcessEnvironment(open, new SpringApplication());
         postProcessor.postProcessEnvironment(closed, new SpringApplication());
@@ -53,7 +76,7 @@ class ReactionObserverMcpEnvironmentPostProcessorTest {
 
     @Test
     void protectsTheConnectionPoolAndCancelsSlowQueries() {
-        MockEnvironment environment = new MockEnvironment();
+        MockEnvironment environment = new MockEnvironment().withProperty(STAGE, "DEV");
 
         postProcessor.postProcessEnvironment(environment, new SpringApplication());
 
@@ -68,7 +91,7 @@ class ReactionObserverMcpEnvironmentPostProcessorTest {
 
     @Test
     void theInstanceConfigurationWins() {
-        MockEnvironment environment = new MockEnvironment()
+        MockEnvironment environment = new MockEnvironment().withProperty(STAGE, "DEV")
                 .withProperty("spring.ai.mcp.server.name", "reaction-observer-prod")
                 .withProperty("jeap.mcp.tools.find_changes.timeout", "20s");
 

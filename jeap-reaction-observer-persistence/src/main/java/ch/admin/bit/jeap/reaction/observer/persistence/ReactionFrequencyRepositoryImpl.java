@@ -19,7 +19,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -149,8 +148,9 @@ class ReactionFrequencyRepositoryImpl implements ReactionFrequencyRepository {
     private static String conditions(ReactionFilter filter, List<Object> args) {
         StringBuilder sql = new StringBuilder();
         if (filter.systems() != null) {
-            sql.append(" AND LOWER(r.system) = ANY(?)\n");
-            args.add(filter.systems().stream().map(system -> system.toLowerCase(Locale.ROOT)).toArray(String[]::new));
+            // Both sides lowercased by the database, so that the comparison does not depend on its locale
+            sql.append(" AND LOWER(r.system) IN (SELECT LOWER(s) FROM UNNEST(?::text[]) s)\n");
+            args.add(filter.systems().toArray(String[]::new));
         }
         if (filter.components() != null) {
             sql.append(" AND r.component = ANY(?)\n");

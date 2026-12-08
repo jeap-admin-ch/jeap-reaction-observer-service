@@ -5,6 +5,7 @@ import ch.admin.bit.jeap.reaction.observer.mcp.tools.ReactionCountMcpTools;
 import ch.admin.bit.jeap.reaction.observer.mcp.tools.ReactionGraphMcpTools;
 import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.boot.SpringApplication;
+import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 
@@ -19,7 +20,7 @@ import java.util.Map;
  * because Spring AI selects its transport auto-configuration by a condition on
  * {@code spring.ai.mcp.server.protocol}, which is evaluated before a {@code @PropertySource} would be loaded.
  */
-public class ReactionObserverMcpEnvironmentPostProcessor implements EnvironmentPostProcessor {
+public class ReactionObserverMcpEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
     static final String PROPERTY_SOURCE_NAME = "reactionObserverMcpDefaults";
 
@@ -42,11 +43,19 @@ public class ReactionObserverMcpEnvironmentPostProcessor implements EnvironmentP
             names, not aliases. Reaction ids (R...) and interface ids (I...) are ids of this stage only. The graph \
             connects reactions through the interfaces they share; it shows structure, not single executions.""";
 
-    // Runs after the configuration files are loaded (lowest precedence among the post processors), so the stage is known
+    /**
+     * Last among the post processors, after the configuration data (files, imports) is loaded, so that the stage
+     * named in the instructions is known.
+     */
+    @Override
+    public int getOrder() {
+        return Ordered.LOWEST_PRECEDENCE;
+    }
 
-
+    /** Fails the startup if the stage is not known by now: the server instructions name it. */
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
+        McpStage.verify(environment);
         if (!environment.getPropertySources().contains(PROPERTY_SOURCE_NAME)) {
             environment.getPropertySources().addLast(new MapPropertySource(PROPERTY_SOURCE_NAME,
                     defaults(environment.getProperty(McpStage.PROPERTY))));
@@ -60,11 +69,9 @@ public class ReactionObserverMcpEnvironmentPostProcessor implements EnvironmentP
         if (version != null) {
             defaults.put("spring.ai.mcp.server.version", version);
         }
-        // Names the stage as source.stage does; without a stage the service does not start (McpStage.verify)
-        if (stage != null && !stage.isBlank()) {
-            defaults.put("spring.ai.mcp.server.instructions",
-                    INSTRUCTIONS.formatted(stage.strip().toUpperCase(Locale.ROOT)));
-        }
+        // Names the stage as source.stage does
+        defaults.put("spring.ai.mcp.server.instructions",
+                INSTRUCTIONS.formatted(stage.strip().toUpperCase(Locale.ROOT)));
         // The jEAP MCP starter only supports a SYNC, STATELESS server
         defaults.put("spring.ai.mcp.server.type", "SYNC");
         defaults.put("spring.ai.mcp.server.protocol", "STATELESS");
