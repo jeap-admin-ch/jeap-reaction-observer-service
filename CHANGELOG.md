@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.5.0] - 2026-12-08
+
+### Changed
+- Always use topic-specific message identity; remove activation-state queries and legacy-mode branches from
+  `ReactionRepositoryImpl` (internal constructor no longer takes `JdbcTemplate`).
+- Remove unreferenced legacy message interfaces. Keep the state table for running 13.4 instances.
+- Requires 13.4 on every instance before rolling deployment; see
+  [docs/architecture.md](docs/architecture.md#message-identity-across-kafka-topics).
+
 ## [13.4.0] - 2026-12-08
 
 ### Changed

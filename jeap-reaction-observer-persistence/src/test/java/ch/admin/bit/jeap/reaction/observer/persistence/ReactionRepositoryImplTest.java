@@ -49,24 +49,6 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     @Autowired
     private EntityManager entityManager;
 
-    @Autowired
-    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
-
-    @Test
-    void preparationKeepsTheLegacyIdentityUntilDatabaseActivation() {
-        jdbcTemplate.update("UPDATE topic_identity_state SET enabled=false WHERE id=1");
-        for (String topic : List.of("topic-a", "topic-b")) {
-            reactionRepository.save(new Reaction("system", "preparation", topic,
-                    new Observation(topic, "event", "Shared/variant", Map.of("topic", topic)),
-                    List.of(), ZonedDateTime.now()));
-        }
-        entityManager.flush();
-        assertThat(jpaInterfaceRepository.findAll()).singleElement()
-                .satisfies(i -> assertThat(i.getFqn()).isEqualTo("Shared/variant"));
-        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM interface WHERE type='event' AND fqn='Shared/variant'", Integer.class))
-                .isEqualTo(1);
-    }
-
     @Test
     void messageInterfacesAreSharedOnlyWithinTheSameTopic() {
         for (String type : List.of("event", "command", "EVENT")) {

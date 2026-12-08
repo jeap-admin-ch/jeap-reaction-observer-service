@@ -137,7 +137,8 @@ trigger starts with the id of the trigger, so that a reaction triggered by an HT
 characters. The length of the column is not the only limit: component and reaction id together have to fit into
 one entry of the unique index on both, which PostgreSQL limits to about 2700 bytes. The longest id of 1582 bytes
 leaves about 1100 bytes for the name of the component; values that fit both columns can still be rejected by the
-index. Release 13.3 adds the single-row table `topic_identity_state`, which says whether topic identity is active.
+index. Release 13.3 adds the single-row table `topic_identity_state`, which coordinates activation through 13.4.
+The cleanup release no longer reads it, but retains it for 13.4 instances during rolling deployment.
 
 ## Aggregation and graph building
 
@@ -365,13 +366,14 @@ module does not depend on the web module. Its count tools read the daily aggrega
 
 ## Message identity across Kafka topics
 
-:::warning Upgrade through 13.3
+:::warning Rolling upgrades require 13.3 and 13.4
 
 Topic-specific message identity is prepared in 13.3 and activated in 13.4 by a Flyway migration, while instances
-keep running. Deploy 13.3 to every instance before deploying 13.4 or later in a rolling update. Instances of 13.2
+keep running. For a rolling update, deploy 13.3 to every instance, then 13.4 to every instance, and only then
+deploy the cleanup release. The cleanup code no longer participates in the activation locks. Instances of 13.2
 or older still running after the activation do not know the activation protocol: they do not fail, but silently
 assign reactions they identify for the first time to message interfaces without topic, which are not corrected
-later. An upgrade with the service stopped can skip 13.3.
+later. An upgrade with all service instances stopped can skip the intermediate releases.
 
 The deployment process must enforce this order; there is no startup marker that validates the rollout.
 Preparation extends the FQN column and creates the activation state in one transaction. Writes can wait during
@@ -392,6 +394,11 @@ Do not change `topic_identity_state` by hand: the activation migration changes t
 the state together. A partial change breaks the ingestion of reactions.
 
 :::
+
+The cleanup migration removes only unreferenced event/command interfaces whose FQN has no topic separator.
+It preserves references from both reactions and actions, other interface types, and topic-prefixed identities.
+The activation-state table remains for compatibility with 13.4; it must not be dropped while any 13.4 instance
+is running. Historical migrations remain unchanged so fresh installations still apply them in order.
 
 Since 13.4, messages of the same type and variant on different Kafka topics have distinct interface ids. Producers and
 consumers on the same topic share an interface. A reaction consuming from one topic and producing to another
