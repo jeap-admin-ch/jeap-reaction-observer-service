@@ -39,8 +39,8 @@ import static ch.admin.bit.jeap.reaction.observer.mcp.tools.ToolErrorCodes.WINDO
 /**
  * MCP tools answering how often reactions occurred on the stage: the daily counts of the statistics window, the raw
  * counts of today, and the reactions that stopped or started around a day. They read the database within a
- * read-only transaction with a timeout ({@link ReadTransactions}). Every one of them takes the stage as a required
- * parameter, so that a number is never read as the one of another stage. Authorized like the other tools, see
+ * read-only transaction with a timeout ({@link ReadTransactions}). Like the graph tools, they answer for the stage
+ * of this instance, which the server instructions and every result name. Authorized like the other tools, see
  * {@link McpToolAccess}.
  */
 @Component
@@ -57,9 +57,6 @@ public class ReactionCountMcpTools {
     static final int RECENT_MAX_LIMIT = 100;
     static final Duration MAX_RECENT_WINDOW = Duration.ofHours(48);
 
-    private static final String STAGE_DESCRIPTION = """
-            The stage the question is about, e.g. PROD. Required: every stage has its own reaction observer, and \
-            this server answers for its own stage only (source.stage, get_observer_status).""";
     private static final String SYSTEM_DESCRIPTION = """
             Only reactions of this system, as named in the architecture repository, matched ignoring case; several \
             systems comma-separated (at most 50).""";
@@ -94,19 +91,17 @@ public class ReactionCountMcpTools {
     private final SourceProvider sources;
     private final ReactionFrequencyRepository repository;
     private final ReadTransactions transactions;
-    private final McpStage stage;
     private final ToolClock clock;
     private final RawCountWindow rawCountWindow;
 
     ReactionCountMcpTools(GraphView graphView, SubjectResolver resolver, SourceProvider sources,
-                          ReactionFrequencyRepository repository, ReadTransactions transactions, McpStage stage,
+                          ReactionFrequencyRepository repository, ReadTransactions transactions,
                           ToolClock clock, RawCountWindow rawCountWindow) {
         this.graphView = graphView;
         this.resolver = resolver;
         this.sources = sources;
         this.repository = repository;
         this.transactions = transactions;
-        this.stage = stage;
         this.clock = clock;
         this.rawCountWindow = rawCountWindow;
     }
@@ -115,7 +110,7 @@ public class ReactionCountMcpTools {
     public record CountFilter(String system, String component, String reaction, List<InterfaceRef> interfaces) {
     }
 
-    public record FrequencyQuery(String stage, LocalDate from, LocalDate to, String aggregation, String groupBy,
+    public record FrequencyQuery(LocalDate from, LocalDate to, String aggregation, String groupBy,
                                  CountFilter filter) {
     }
 
@@ -123,7 +118,7 @@ public class ReactionCountMcpTools {
                                   List<Caveat> caveats, long total, List<FrequencyEntry> entries, Long nextOffset) {
     }
 
-    public record RecentQuery(String stage, OffsetDateTime from, OffsetDateTime to, String bucket, String groupBy,
+    public record RecentQuery(OffsetDateTime from, OffsetDateTime to, String bucket, String groupBy,
                               CountFilter filter) {
     }
 
@@ -131,7 +126,7 @@ public class ReactionCountMcpTools {
                                Long nextOffset) {
     }
 
-    public record ChangeQuery(String stage, LocalDate since, List<String> kinds, int minPriorDays,
+    public record ChangeQuery(LocalDate since, List<String> kinds, int minPriorDays,
                               CountFilter filter) {
     }
 
@@ -157,7 +152,6 @@ public class ReactionCountMcpTools {
                     destructiveHint = false, idempotentHint = true, openWorldHint = false))
     @SuppressWarnings("java:S107")
     public FrequencyResult getReactionFrequencies(
-            @McpToolParam(description = STAGE_DESCRIPTION) String stage,
             @McpToolParam(description = "First day of the window, e.g. 2026-11-01.") String from,
             @McpToolParam(description = "Last day of the window, inclusive, e.g. 2026-11-30.") String to,
             @McpToolParam(description = "SUM, MEDIAN, MAX or DAILY.") String aggregation,
@@ -170,7 +164,6 @@ public class ReactionCountMcpTools {
             @McpToolParam(required = false, description = OFFSET_DESCRIPTION) Integer offset,
             @McpToolParam(required = false, description = "Maximum number of entries to return, 1 to " + MAX_LIMIT
                     + ". Default " + DEFAULT_LIMIT + ".") Integer limit) {
-        String stageName = checkedStage(stage);
         LocalDate fromDay = ToolParameters.date("from", from);
         LocalDate toDay = ToolParameters.date("to", to);
         if (toDay.isBefore(fromDay)) {
@@ -198,7 +191,7 @@ public class ReactionCountMcpTools {
                 fromDay, toDay, how, by);
         List<FrequencyEntry> page = ResultPage.slice(frequencies.entries(), first, max);
         return new FrequencyResult(sources.of(current.graph(), read.aggregatedDays().orElse(null), null),
-                new FrequencyQuery(stageName, fromDay, toDay, how.name(), by.name(), read.filter().echo()),
+                new FrequencyQuery(fromDay, toDay, how.name(), by.name(), read.filter().echo()),
                 frequencies.missingDays(), frequencies.caveats(), frequencies.entries().size(), page,
                 ResultPage.nextOffset(page.size(), frequencies.entries().size(), first));
     }
@@ -219,7 +212,6 @@ public class ReactionCountMcpTools {
                     destructiveHint = false, idempotentHint = true, openWorldHint = false))
     @SuppressWarnings("java:S107")
     public RecentResult getRecentCounts(
-            @McpToolParam(description = STAGE_DESCRIPTION) String stage,
             @McpToolParam(description = """
                     Start of the window, a timestamp with offset, e.g. 2026-12-04T08:00:00+01:00.""") String from,
             @McpToolParam(required = false, description = "End of the window, exclusive. Default now.") String to,
@@ -233,7 +225,6 @@ public class ReactionCountMcpTools {
             @McpToolParam(required = false, description = OFFSET_DESCRIPTION) Integer offset,
             @McpToolParam(required = false, description = "Maximum number of entries to return, 1 to "
                     + RECENT_MAX_LIMIT + ". Default " + RECENT_DEFAULT_LIMIT + ".") Integer limit) {
-        String stageName = checkedStage(stage);
         OffsetDateTime fromTime = ToolParameters.timestamp("from", ToolParameters.required("from", from));
         OffsetDateTime toTime = ToolParameters.timestamp("to", to);
         Instant now = clock.now();
@@ -275,7 +266,7 @@ public class ReactionCountMcpTools {
         List<RecentEntry> page = ResultPage.slice(entries, first, max);
         OffsetDateTime rawFrom = clock.at(read.rawCountsFrom());
         return new RecentResult(sources.of(current.graph(), read.aggregatedDays().orElse(null), rawFrom),
-                new RecentQuery(stageName, clock.at(start), clock.at(end), label(size), by.name(),
+                new RecentQuery(clock.at(start), clock.at(end), label(size), by.name(),
                         read.filter().echo()),
                 entries.size(), page, ResultPage.nextOffset(page.size(), entries.size(), first));
     }
@@ -300,7 +291,6 @@ public class ReactionCountMcpTools {
                     destructiveHint = false, idempotentHint = true, openWorldHint = false))
     @SuppressWarnings("java:S107")
     public ChangesResult findChanges(
-            @McpToolParam(description = STAGE_DESCRIPTION) String stage,
             @McpToolParam(description = "The day of the change, e.g. the day of a deployment: 2026-11-20.")
             String since,
             @McpToolParam(required = false, description = """
@@ -314,7 +304,6 @@ public class ReactionCountMcpTools {
             @McpToolParam(required = false, description = OFFSET_DESCRIPTION) Integer offset,
             @McpToolParam(required = false, description = "Maximum number of entries to return, 1 to " + MAX_LIMIT
                     + ". Default " + DEFAULT_LIMIT + ".") Integer limit) {
-        String stageName = checkedStage(stage);
         LocalDate sinceDay = ToolParameters.date("since", since);
         String kindList = ToolParameters.optional("kinds", kinds);
         Set<ChangeKind> kindSet = kindList == null ? EnumSet.allOf(ChangeKind.class)
@@ -352,18 +341,12 @@ public class ReactionCountMcpTools {
         List<Change> changes = CountQueries.changes(navigator, read.counts(), context);
         List<Change> page = ResultPage.slice(changes, first, max);
         return new ChangesResult(sources.of(current.graph(), read.aggregatedDays(), null),
-                new ChangeQuery(stageName, sinceDay, kindSet.stream().map(Enum::name).toList(), priorDays,
+                new ChangeQuery(sinceDay, kindSet.stream().map(Enum::name).toList(), priorDays,
                         read.filter().echo()),
                 changes.size(), page, ResultPage.nextOffset(page.size(), changes.size(), first));
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-
-    private String checkedStage(String value) {
-        String name = ToolParameters.required("stage", value);
-        stage.check(name);
-        return stage.name();
-    }
 
     private static void requireWithin(Optional<DayRange> aggregatedDays, LocalDate from, LocalDate to) {
         if (aggregatedDays.isEmpty() || !aggregatedDays.get().contains(from) || !aggregatedDays.get().contains(to)) {

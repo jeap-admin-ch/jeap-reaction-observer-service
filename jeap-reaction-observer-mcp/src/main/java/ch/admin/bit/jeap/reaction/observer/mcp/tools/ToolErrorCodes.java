@@ -17,8 +17,6 @@ public final class ToolErrorCodes {
     public static final String INTERFACE_NOT_FOUND = "INTERFACE_NOT_FOUND";
     /** The graph has no reaction with this id. */
     public static final String REACTION_NOT_FOUND = "REACTION_NOT_FOUND";
-    /** This instance observes another stage. */
-    public static final String STAGE_NOT_SERVED = "STAGE_NOT_SERVED";
     /** The window reaches outside the counts that are kept. */
     public static final String WINDOW_NOT_AVAILABLE = "WINDOW_NOT_AVAILABLE";
     /** The counts could not be read from the database; the call can be retried later. */

@@ -1,6 +1,5 @@
 package ch.admin.bit.jeap.reaction.observer.mcp.tools;
 
-import ch.admin.bit.jeap.mcp.McpToolException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -10,7 +9,7 @@ import java.util.Locale;
 
 /**
  * The stage this instance observes. One instance of the service runs per stage, so its MCP server answers for that
- * one stage only, and the count tools take the stage as an explicit parameter that has to name it.
+ * one stage only: the server instructions and the source of every result name it, and no tool takes a stage.
  */
 @Component
 public class McpStage {
@@ -23,7 +22,7 @@ public class McpStage {
         this.name = name.strip().toUpperCase(Locale.ROOT);
     }
 
-    /** Fails the startup without a stage, instead of every count tool call. */
+    /** Fails the startup without a stage: the instructions and the source of every result need it. */
     public static void verify(Environment environment) {
         if (!StringUtils.hasText(environment.getProperty(PROPERTY))) {
             throw new IllegalStateException("jeap-reaction-observer-mcp needs " + PROPERTY
@@ -33,14 +32,5 @@ public class McpStage {
 
     public String name() {
         return name;
-    }
-
-    /** Fails a call about another stage, naming the stage this instance serves. */
-    void check(String stage) {
-        if (!name.equalsIgnoreCase(stage)) {
-            throw new McpToolException(ToolErrorCodes.STAGE_NOT_SERVED,
-                    "This server serves the stage %s, not %s. Use the reaction observer MCP server of %s."
-                            .formatted(name, stage, stage));
-        }
     }
 }

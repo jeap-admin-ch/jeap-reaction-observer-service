@@ -49,12 +49,13 @@ class ReactionObserverMcpOpenAccessIT extends McpIntegrationTestBase {
                     ReactionGraphMcpTools.FIND_CAUSES, ReactionGraphMcpTools.FIND_REACTIONS,
                     ReactionGraphMcpTools.GET_OBSERVER_STATUS, ReactionCountMcpTools.GET_REACTION_FREQUENCIES,
                     ReactionCountMcpTools.GET_RECENT_COUNTS, ReactionCountMcpTools.FIND_CHANGES);
+            assertThat(client.getServerInstructions()).startsWith("Reaction Observer of the stage DEV:");
             assertThat(call(client, ReactionGraphMcpTools.GET_OBSERVER_STATUS, Map.of()).isError()).isFalse();
             // Reaching the tool is what counts here: an unknown name is a business error, not FORBIDDEN
             assertThat(call(client, ReactionGraphMcpTools.GET_REACTION_GRAPH, Map.of("system", "unknown"))
                     .errorCode()).isEqualTo("SYSTEM_NOT_FOUND");
-            assertThat(call(client, ReactionCountMcpTools.FIND_CHANGES, Map.of("stage", "prod", "since",
-                    "2026-01-01")).errorCode()).isEqualTo("STAGE_NOT_SERVED");
+            assertThat(call(client, ReactionCountMcpTools.FIND_CHANGES, Map.of("since", "2026-01-01"))
+                    .errorCode()).isEqualTo("WINDOW_NOT_AVAILABLE");
         } finally {
             client.closeGracefully();
         }

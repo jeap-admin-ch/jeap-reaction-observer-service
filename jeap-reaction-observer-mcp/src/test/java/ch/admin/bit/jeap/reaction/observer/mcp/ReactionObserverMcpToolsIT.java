@@ -107,8 +107,7 @@ class ReactionObserverMcpToolsIT extends McpIntegrationTestBase {
             assertThat(client.call(ReactionGraphMcpTools.GET_REACTION_GRAPH,
                     Map.of("system", "orders", "interfaceType", "event")).errorCode())
                     .isEqualTo("INVALID_PARAMETER");
-            assertThat(client.call(ReactionCountMcpTools.GET_RECENT_COUNTS, Map.of("stage", "DEV",
-                    "from", rawCountStart.toOffsetDateTime().toString(), "component", "order-service",
+            assertThat(client.call(ReactionCountMcpTools.GET_RECENT_COUNTS, Map.of("from", rawCountStart.toOffsetDateTime().toString(), "component", "order-service",
                     "interfaceType", "event")).errorCode()).isEqualTo("INVALID_PARAMETER");
         }
     }
@@ -120,8 +119,7 @@ class ReactionObserverMcpToolsIT extends McpIntegrationTestBase {
         assertThat(graph.at("/total").asInt()).isEqualTo(2);
         assertThat(graph.at("/subject/name").asString()).isEqualTo("order-service,billing-service");
 
-        JsonNode frequencies = call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES, Map.of("stage", "DEV",
-                "from", today.minusDays(10).toString(), "to", today.minusDays(1).toString(), "aggregation", "SUM",
+        JsonNode frequencies = call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES, Map.of("from", today.minusDays(10).toString(), "to", today.minusDays(1).toString(), "aggregation", "SUM",
                 "reaction", "R" + ORDER_REACTION + ",R" + BILLING_REACTION));
         assertThat(names(frequencies.get("entries"), "key"))
                 .containsExactly("R" + ORDER_REACTION, "R" + BILLING_REACTION);
@@ -132,8 +130,7 @@ class ReactionObserverMcpToolsIT extends McpIntegrationTestBase {
         assertThat(status.at("/total").asInt()).isEqualTo(2);
 
         try (McpTestClient client = connect(tokens.withRoles())) {
-            assertThat(client.call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES, Map.of("stage", "DEV",
-                    "from", today.minusDays(1).toString(), "to", today.minusDays(1).toString(), "aggregation", "SUM",
+            assertThat(client.call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES, Map.of("from", today.minusDays(1).toString(), "to", today.minusDays(1).toString(), "aggregation", "SUM",
                     "component", "order-service,no-such-service")).errorCode()).isEqualTo("COMPONENT_NOT_FOUND");
         }
     }
@@ -176,39 +173,36 @@ class ReactionObserverMcpToolsIT extends McpIntegrationTestBase {
 
     @Test
     void getReactionFrequencies() {
-        JsonNode result = call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES, Map.of("stage", "dev",
-                "from", today.minusDays(10).toString(), "to", today.minusDays(1).toString(),
+        JsonNode result = call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES, Map.of("from", today.minusDays(10).toString(), "to", today.minusDays(1).toString(),
                 "aggregation", "SUM", "groupBy", "COMPONENT"));
 
         assertThat(result.at("/entries/0/key").asString()).isEqualTo("order-service");
         assertThat(result.at("/entries/0/value").asDouble()).isEqualTo(100.0);
         assertThat(result.at("/entries/1/value").asDouble()).isEqualTo(25.0);
         assertThat(result.at("/entries/1/daysReportedZero").asInt()).isEqualTo(5);
-        assertThat(result.at("/query/stage").asString()).isEqualTo("DEV");
+        assertThat(result.at("/source/stage").asString()).isEqualTo("DEV");
     }
 
     @Test
     void getReactionFrequencies_rejectsInvalidCalls() {
         try (McpTestClient client = connect(tokens.withRoles())) {
             McpTestClient.ToolResult result = client.call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES,
-                    Map.of("stage", "DEV", "from", today.minusDays(40).toString(), "to", today.toString(),
+                    Map.of("from", today.minusDays(40).toString(), "to", today.toString(),
                             "aggregation", "SUM"));
             assertThat(result.errorCode()).isEqualTo("WINDOW_NOT_AVAILABLE");
             // A required parameter that is missing is rejected by the schema validation of the MCP server
             McpTestClient.ToolResult missing = client.call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES,
-                    Map.of("stage", "DEV", "from", today.minusDays(1).toString(), "to", today.minusDays(1).toString()));
+                    Map.of("from", today.minusDays(1).toString(), "to", today.minusDays(1).toString()));
             assertThat(missing.isError()).isTrue();
             assertThat(missing.text()).contains("aggregation");
-            assertThat(client.call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES, Map.of("stage", "DEV",
-                    "from", today.minusDays(1).toString(), "to", today.minusDays(1).toString(),
+            assertThat(client.call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES, Map.of("from", today.minusDays(1).toString(), "to", today.minusDays(1).toString(),
                     "aggregation", "AVERAGE")).errorCode()).isEqualTo("INVALID_PARAMETER");
         }
     }
 
     @Test
     void getRecentCounts() {
-        JsonNode result = call(ReactionCountMcpTools.GET_RECENT_COUNTS, Map.of("stage", "dev",
-                // from the seeded count: with the housekeeping off, the oldest stored day is complete
+        JsonNode result = call(ReactionCountMcpTools.GET_RECENT_COUNTS, Map.of(// from the seeded count: with the housekeeping off, the oldest stored day is complete
                 "from", rawCountStart.toOffsetDateTime().toString(),
                 "component", "order-service", "bucket", "1h"));
 
@@ -219,8 +213,7 @@ class ReactionObserverMcpToolsIT extends McpIntegrationTestBase {
 
     @Test
     void findChanges() {
-        JsonNode result = call(ReactionCountMcpTools.FIND_CHANGES, Map.of("stage", "dev",
-                "since", today.minusDays(5).toString()));
+        JsonNode result = call(ReactionCountMcpTools.FIND_CHANGES, Map.of("since", today.minusDays(5).toString()));
 
         assertThat(result.at("/total").asInt()).isEqualTo(1);
         assertThat(result.at("/changes/0/kind").asString()).isEqualTo("STOPPED");

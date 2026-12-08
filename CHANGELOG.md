@@ -20,11 +20,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - MCP: `interfaceType` without `interfaceRef` is rejected with `INVALID_PARAMETER` instead of being ignored, except in
   `find_interfaces`, where it is a filter of its own.
 - MCP: text parameters may be up to 4096 characters long.
+- MCP: the count tools no longer take a `stage`, like the graph tools; the server instructions name the stage of the
+  server, and the error code `STAGE_NOT_SERVED` is gone.
 - Internal types: `InterfaceRef` has a `topic`; `ReactionFilter` has `systems` and `components` lists.
 
 ### Upgrade notes
 - MCP clients that pass `interfaceType` without `interfaceRef`, or an unknown name to `get_observer_status`, now get
   an error instead of an unfiltered or empty answer.
+- `get_reaction_frequencies`, `get_recent_counts` and `find_changes` no longer take `stage`, and their `query` no
+  longer echoes it; the stage stays in `source.stage`.
 
 ## [13.5.0] - 2026-12-08
 

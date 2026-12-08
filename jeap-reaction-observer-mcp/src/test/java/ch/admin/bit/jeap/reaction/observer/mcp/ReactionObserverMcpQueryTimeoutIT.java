@@ -55,7 +55,7 @@ class ReactionObserverMcpQueryTimeoutIT extends McpIntegrationTestBase {
 
             long started = System.nanoTime();
             McpTestClient.ToolResult result = client.call(ReactionCountMcpTools.GET_REACTION_FREQUENCIES,
-                    Map.of("stage", "dev", "from", "2026-11-01", "to", "2026-11-30", "aggregation", "SUM"));
+                    Map.of("from", "2026-11-01", "to", "2026-11-30", "aggregation", "SUM"));
             Duration elapsed = Duration.ofNanos(System.nanoTime() - started);
 
             assertThat(result.errorCode()).isEqualTo("TIMEOUT");

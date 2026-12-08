@@ -13,7 +13,7 @@ class ReactionObserverMcpEnvironmentPostProcessorTest {
 
     @Test
     void contributesTheServerDefaults() {
-        MockEnvironment environment = new MockEnvironment();
+        MockEnvironment environment = new MockEnvironment().withProperty("jeap.reaction.observer.mcp.stage", "DEV");
 
         postProcessor.postProcessEnvironment(environment, new SpringApplication());
 
@@ -27,6 +27,16 @@ class ReactionObserverMcpEnvironmentPostProcessorTest {
         assertThat(environment.getProperty("spring.ai.mcp.server.capabilities.resource")).isEqualTo("false");
         assertThat(environment.getProperty("spring.ai.mcp.server.capabilities.prompt")).isEqualTo("false");
         assertThat(environment.getProperty("spring.ai.mcp.server.capabilities.completion")).isEqualTo("false");
+    }
+
+    @Test
+    void theInstructionsNameTheStage() {
+        MockEnvironment environment = new MockEnvironment().withProperty("jeap.reaction.observer.mcp.stage", " prod ");
+
+        postProcessor.postProcessEnvironment(environment, new SpringApplication());
+
+        assertThat(environment.getProperty("spring.ai.mcp.server.instructions"))
+                .startsWith("Reaction Observer of the stage PROD: this server answers for this one stage only");
     }
 
     @Test

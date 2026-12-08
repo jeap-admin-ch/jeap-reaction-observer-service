@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.reaction.observer.mcp;
 
+import ch.admin.bit.jeap.reaction.observer.mcp.tools.McpStage;
 import ch.admin.bit.jeap.reaction.observer.mcp.tools.ReactionCountMcpTools;
 import ch.admin.bit.jeap.reaction.observer.mcp.tools.ReactionGraphMcpTools;
 import org.springframework.boot.EnvironmentPostProcessor;
@@ -9,6 +10,7 @@ import org.springframework.core.env.MapPropertySource;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -24,11 +26,13 @@ public class ReactionObserverMcpEnvironmentPostProcessor implements EnvironmentP
     static final String SERVER_NAME = "reaction-observer";
 
     private static final String INSTRUCTIONS = """
-            Reaction Observer: which reactions the components (microservices) of one stage execute - a reaction is \
+            Reaction Observer of the stage %s: this server answers for this one \
+            stage only, every result names it in source.stage, and each stage has a server of its own. It tells \
+            which reactions the components (microservices) of the stage execute - a reaction is \
             what a component does in response to a trigger (an event, a command, an HTTP request or another \
             interface): the events and commands it emits and the HTTP operations it calls, its actions - and how \
             often. The graph covers the reactions observed within the statistics window (usually the last 30 days). \
-            Start with get_observer_status for the stage, the window and how fresh the data is. Use \
+            Start with get_observer_status for the window and how fresh the data is. Use \
             get_reaction_graph for the reactions of a system, a component or an interface, find_interfaces to find \
             an interface by name, find_causes to walk upstream (what leads to a reaction or an interface) and \
             find_reactions to walk downstream (what follows from it). For counts, get_reaction_frequencies reads the \
@@ -38,21 +42,29 @@ public class ReactionObserverMcpEnvironmentPostProcessor implements EnvironmentP
             names, not aliases. Reaction ids (R...) and interface ids (I...) are ids of this stage only. The graph \
             connects reactions through the interfaces they share; it shows structure, not single executions.""";
 
+    // Runs after the configuration files are loaded (lowest precedence among the post processors), so the stage is known
+
+
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
         if (!environment.getPropertySources().contains(PROPERTY_SOURCE_NAME)) {
-            environment.getPropertySources().addLast(new MapPropertySource(PROPERTY_SOURCE_NAME, defaults()));
+            environment.getPropertySources().addLast(new MapPropertySource(PROPERTY_SOURCE_NAME,
+                    defaults(environment.getProperty(McpStage.PROPERTY))));
         }
     }
 
-    static Map<String, Object> defaults() {
+    static Map<String, Object> defaults(String stage) {
         Map<String, Object> defaults = new LinkedHashMap<>();
         defaults.put("spring.ai.mcp.server.name", SERVER_NAME);
         String version = ReactionObserverMcpEnvironmentPostProcessor.class.getPackage().getImplementationVersion();
         if (version != null) {
             defaults.put("spring.ai.mcp.server.version", version);
         }
-        defaults.put("spring.ai.mcp.server.instructions", INSTRUCTIONS);
+        // Names the stage as source.stage does; without a stage the service does not start (McpStage.verify)
+        if (stage != null && !stage.isBlank()) {
+            defaults.put("spring.ai.mcp.server.instructions",
+                    INSTRUCTIONS.formatted(stage.strip().toUpperCase(Locale.ROOT)));
+        }
         // The jEAP MCP starter only supports a SYNC, STATELESS server
         defaults.put("spring.ai.mcp.server.type", "SYNC");
         defaults.put("spring.ai.mcp.server.protocol", "STATELESS");

@@ -68,9 +68,6 @@ class ToolParametersTest {
     void stage() {
         McpStage stage = new McpStage(" prod ");
         assertThat(stage.name()).isEqualTo("PROD");
-        stage.check("Prod");
-        assertThatThrownBy(() -> stage.check("REF")).isInstanceOfSatisfying(McpToolException.class,
-                e -> assertThat(e.getCode()).isEqualTo(ToolErrorCodes.STAGE_NOT_SERVED));
     }
 
     private static void assertInvalid(Runnable call) {

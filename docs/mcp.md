@@ -29,10 +29,11 @@ read-only.
 
 ### Stage, ids, sources and freshness
 
-- **One stage per server.** A reaction observer runs once per stage, and so does its MCP server. The count tools take
-  the stage as a required parameter (`stage`), so that an agent never reads the numbers of one stage as those of
-  another; a call naming another stage fails with `STAGE_NOT_SERVED`. The stage is the one set in
-  `jeap.reaction.observer.mcp.stage`, compared ignoring case.
+- **One stage per server.** A reaction observer runs once per stage, and so does its MCP server. No tool takes a
+  stage: every tool answers for the stage of its server. The server instructions name it, e.g. "Reaction Observer of
+  the stage PROD", and every result carries it in `source.stage`, so that an agent connected to several stages does
+  not read the numbers of one as those of another. The stage is the one set in `jeap.reaction.observer.mcp.stage`, in
+  capitals.
 - **Ids are ids of the stage.** Reactions are `R<number>`, interfaces `I<number>`, as in the API v2. They are database
   ids and differ between stages.
 - **Names.** A system is matched ignoring case, a component exactly. They are the names the components report, which
@@ -127,7 +128,6 @@ each node once and stop after 300 nodes with `truncated: true`.
 
 | Parameter                                                          | Required | Description                                               |
 | ------------------------------------------------------------------ | -------- | --------------------------------------------------------- |
-| `stage`                                                            | yes      | The stage the question is about                           |
 | `from`, `to`                                                       | yes      | The window, whole days, both inclusive, e.g. `2026-11-01` |
 | `aggregation`                                                      | yes      | `SUM`, `MEDIAN`, `MAX` or `DAILY`                         |
 | `groupBy`                                                          | no       | `REACTION` (default), `COMPONENT` or `SYSTEM`             |
@@ -158,7 +158,6 @@ reactions).
 
 | Parameter                                                          | Required     | Description                                                                    |
 | ------------------------------------------------------------------ | ------------ | ------------------------------------------------------------------------------ |
-| `stage`                                                            | yes          | The stage the question is about                                                |
 | `from`                                                             | yes          | Start of the window, a timestamp with offset, e.g. `2026-12-04T08:00:00+01:00` |
 | `to`                                                               | no           | End of the window, exclusive, default now; at most 48 hours after `from`       |
 | `bucket`                                                           | no           | `5m`, `15m` (default) or `1h`, aligned to `from`                               |
@@ -181,7 +180,6 @@ above zero.
 
 | Parameter             | Required | Description                                                                         |
 | --------------------- | -------- | ----------------------------------------------------------------------------------- |
-| `stage`               | yes      | The stage the question is about                                                     |
 | `since`               | yes      | The day of the change, e.g. the day of a deployment                                 |
 | `kinds`               | no       | Comma-separated `STOPPED`, `REPLACED`, `NEW`, `RESUMED`; default all                |
 | `system`, `component` | no       | Filters                                                                             |
@@ -213,7 +211,6 @@ A failed call returns the code in its result; besides the codes of the jEAP MCP 
 | `INVALID_PARAMETER`                         | A parameter is malformed or out of range, or the combination of parameters is not allowed |
 | `SYSTEM_NOT_FOUND`, `COMPONENT_NOT_FOUND`   | No reaction was ever identified for this system or component                              |
 | `INTERFACE_NOT_FOUND`, `REACTION_NOT_FOUND` | The graph has no such interface or reaction                                               |
-| `STAGE_NOT_SERVED`                          | The server observes another stage; the message names it                                   |
 | `WINDOW_NOT_AVAILABLE`                      | The window lies outside the counts that are kept                                          |
 | `SOURCE_UNAVAILABLE`                        | The database could not be read; the call can be retried                                   |
 
@@ -256,7 +253,8 @@ but not the observation properties of the reactions. To require a token after al
          resource-uri: https://reaction-observer.example.ch/jeap-reaction-observer/mcp
    ```
 
-   The service does not start with the module but without a stage. `resource-uri` must be exactly the URL the MCP
+   The service does not start with the module but without a stage; the server instructions and `source.stage` name
+   it. `resource-uri` must be exactly the URL the MCP
    clients connect to, including the servlet context path.
 
 3. Route the MCP endpoint to the instance: `/<context-path>/mcp`. Per-client rate limits belong to the ingress or API
