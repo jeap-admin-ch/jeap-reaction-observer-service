@@ -80,7 +80,7 @@ Docker/ and root files: docker/docker-compose.yml, Jenkinsfile, CHANGELOG.md, pu
 When changing public behaviour, update the matching focused file under [docs/](docs/) (one topic per file) and
 the documentation index in the README.
 
-- Pages must be valid MDX (Docusaurus renders every `.md` as MDX) and any Mermaid diagrams must use correct Mermaid syntax — see the [writing principles](https://github.com/jeap-admin-ch/jeap/blob/master/docs/documenting-jeap.md#writing-principles). There is no standalone linter for this; validate by actually building the docs site locally against this checkout, using the [site repository](https://github.com/jeap-admin-ch/jeap-admin-ch.github.io)'s `preview.sh --local <path-to-this-repo> --no-autodiscover` (production build, catches MDX/Mermaid syntax errors and broken links) or `dev.sh` for a faster hot-reload check.
+- Mermaid diagrams must use correct Mermaid syntax — see the [writing principles](https://github.com/jeap-admin-ch/jeap/blob/master/docs/documenting-jeap.md#writing-principles). There is no standalone linter for this; validate by actually building the docs site locally against this checkout, using the [site repository](https://github.com/jeap-admin-ch/jeap-admin-ch.github.io)'s `preview.sh --local <path-to-this-repo> --no-autodiscover` (production build, catches Mermaid syntax errors and broken links) or `dev.sh` for a faster hot-reload check.
 
 ## Versioning
 
