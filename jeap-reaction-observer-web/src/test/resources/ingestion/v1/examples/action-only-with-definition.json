@@ -2,7 +2,6 @@
   "schemaVersion": 1,
   "system": "jme",
   "component": "jme-ros-order-service",
-  "reportId": "7a3d1c90-5e2b-4f7a-8d1c-3b9e0f4a6c02",
   "timeframe": { "start": "2026-11-20T10:05:00+01:00", "end": "2026-11-20T10:10:00+01:00" },
   "entries": [
     {

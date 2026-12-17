@@ -19,7 +19,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /**
  * The service with the HTTP input only, as an instance without Kafka runs it: the Kafka input is disabled, and no
@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @Testcontainers
 public abstract class HttpIngestionTestBase {
 
-    public static final String REPORTS_PATH = "/api/ingestion/v1/reaction-reports";
+    public static final String REPORTS_PATH = "/api/reaction-reports";
     public static final String REPORT_ROLE = "reactionobserver_@reactions_#report";
     public static final String READ_ROLE = "reactionobserver_@reactions_#read";
     public static final String WRITE_ROLE = "reactionobserver_@reactions_#write";
@@ -70,15 +70,25 @@ public abstract class HttpIngestionTestBase {
         flyway.migrate();
     }
 
+    public static String reportPath(String reportId) {
+        return REPORTS_PATH + "/" + reportId;
+    }
+
+    /** Reports under a new report id. */
     protected ResultActions report(String json, String... roles) throws Exception {
-        return mvc.perform(post(REPORTS_PATH)
+        return reportWithId(ExampleReports.newReportId(), json, roles);
+    }
+
+    protected ResultActions reportWithId(String reportId, String json, String... roles) throws Exception {
+        return mvc.perform(put(reportPath(reportId))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json)
                 .with(authentication(token(roles))));
     }
 
+    /** Reports the example under its report id: a second call is a repetition. */
     protected ResultActions reportExample(String example) throws Exception {
-        return report(ExampleReports.load(example), REPORT_ROLE);
+        return reportWithId(ExampleReports.reportId(example), ExampleReports.load(example), REPORT_ROLE);
     }
 
     protected static JeapAuthenticationToken token(String... roles) {

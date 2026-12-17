@@ -1,11 +1,13 @@
 package ch.admin.bit.jeap.reaction.observer.web.ingestion;
 
+import ch.admin.bit.jeap.reaction.observer.web.api.TraceIds;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.ServletSemanticAuthorization;
 import ch.admin.bit.jeap.security.test.resource.JeapAuthenticationTestTokenBuilder;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -15,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 class ReactionReportAdmissionFilterTest {
 
@@ -22,7 +25,8 @@ class ReactionReportAdmissionFilterTest {
 
     private final ReactionReportAdmissionFilter filter = new ReactionReportAdmissionFilter(
             new ServletSemanticAuthorization(SYSTEM),
-            new IngestionProperties(DataSize.ofBytes(100), 1, Duration.ofMillis(1500)));
+            new IngestionProperties(DataSize.ofBytes(100), 1, Duration.ofMillis(1500)),
+            new TraceIds(mock(ObjectProvider.class)));
 
     @BeforeEach
     void authenticate() {
@@ -37,7 +41,7 @@ class ReactionReportAdmissionFilterTest {
 
     @Test
     void bodyWithoutContentLength_longerThanTheLimit_isAnswered413() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/ingestion/v1/reaction-reports");
+        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/reaction-reports/019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6071");
         request.setContent("x".repeat(500).getBytes(StandardCharsets.UTF_8));
         // As a chunked request: the length is not known before the body is read
         var chunked = new HttpServletRequestWrapper(request) {
@@ -60,7 +64,7 @@ class ReactionReportAdmissionFilterTest {
 
     @Test
     void bodyWithinTheLimit_isPassedOn() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/ingestion/v1/reaction-reports");
+        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/reaction-reports/019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6071");
         request.setContent("x".repeat(100).getBytes(StandardCharsets.UTF_8));
         MockHttpServletResponse response = new MockHttpServletResponse();
         byte[][] read = new byte[1][];
@@ -75,7 +79,7 @@ class ReactionReportAdmissionFilterTest {
     void withoutTheReportRole_isAnswered403_beforeTheBodyIsRead() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(JeapAuthenticationTestTokenBuilder.create()
                 .withUserRoles(SYSTEM + "_@reactions_#write").build());
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/ingestion/v1/reaction-reports");
+        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/reaction-reports/019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6071");
         request.setContent("{}".getBytes(StandardCharsets.UTF_8));
         MockHttpServletResponse response = new MockHttpServletResponse();
         boolean[] passedOn = {false};

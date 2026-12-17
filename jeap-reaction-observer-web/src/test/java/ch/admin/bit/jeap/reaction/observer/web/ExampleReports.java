@@ -10,11 +10,16 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * The example reports in {@code src/test/resources/ingestion/v1/examples}, one per case of the contract of the input.
  * Reporters copy them, so they are read as they are and changed only by copies made here.
+ * <p>
+ * A report carries no id: the id is in the path, a UUID version 7 the reporter generates per closed interval.
  */
 public final class ExampleReports {
 
@@ -27,7 +32,7 @@ public final class ExampleReports {
     public static final String INVALID_NEXT_TO_VALID = "invalid-entry-next-to-valid-entry.json";
     public static final String INVALID_DEFINITION_OF_KNOWN = "invalid-definition-of-known-reaction.json";
     public static final String VALID_DEFINITION_INVALID_COUNT = "valid-definition-with-invalid-count.json";
-    public static final String WITHOUT_REPORT_ID = "envelope-without-report-id.json";
+    public static final String WITHOUT_TIMEFRAME = "envelope-without-timeframe.json";
     public static final String UNKNOWN_SCHEMA_VERSION = "envelope-with-unknown-schema-version.json";
     public static final String ACROSS_MIDNIGHT = "interval-across-midnight.json";
 
@@ -38,12 +43,14 @@ public final class ExampleReports {
     public static final List<String> PARTLY_SKIPPED = List.of(INVALID_NEXT_TO_VALID, INVALID_DEFINITION_OF_KNOWN,
             VALID_DEFINITION_INVALID_COUNT);
     /** The examples answered with 400. */
-    public static final List<String> REJECTED = List.of(WITHOUT_REPORT_ID, UNKNOWN_SCHEMA_VERSION);
+    public static final List<String> REJECTED = List.of(WITHOUT_TIMEFRAME, UNKNOWN_SCHEMA_VERSION);
 
     public static final String COMPONENT = "jme-ros-order-service";
     public static final String FULL_REACTION_ID = "event:JmeRosOrderSubmittedEvent#full";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** The report id of each example, the same for every report of the example in a test run. */
+    private static final Map<String, String> REPORT_IDS = new ConcurrentHashMap<>();
 
     private ExampleReports() {
     }
@@ -63,21 +70,25 @@ public final class ExampleReports {
         return JSON.readTree(load(name));
     }
 
+    /** The report id the example is reported with, the same in every repetition. */
     public static String reportId(String name) {
-        return tree(name).get("reportId").asString();
+        return REPORT_IDS.computeIfAbsent(name, ignored -> newReportId());
     }
 
-    /** A copy of the example with another report id, so that it is stored as a report of its own. */
-    public static String withNewReportId(String name) {
-        ObjectNode report = (ObjectNode) tree(name);
-        report.put("reportId", UUID.randomUUID().toString());
-        return report.toString();
+    /**
+     * A new report id as a reporter generates it: a UUID version 7 (RFC 9562), the milliseconds since the epoch
+     * followed by random bits.
+     */
+    public static String newReportId() {
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        long mostSignificant = (System.currentTimeMillis() << 16) | 0x7000L | (random.nextLong() & 0x0FFFL);
+        long leastSignificant = (random.nextLong() & 0x3FFFFFFFFFFFFFFFL) | 0x8000000000000000L;
+        return new UUID(mostSignificant, leastSignificant).toString();
     }
 
-    /** A copy of the example with another timeframe and report id, e.g. one within the statistics window. */
+    /** A copy of the example with another timeframe, e.g. one within the statistics window. */
     public static String withTimeframe(String name, OffsetDateTime start, OffsetDateTime end) {
         ObjectNode report = (ObjectNode) tree(name);
-        report.put("reportId", UUID.randomUUID().toString());
         ObjectNode timeframe = report.putObject("timeframe");
         timeframe.put("start", start.toString());
         timeframe.put("end", end.toString());
@@ -87,7 +98,6 @@ public final class ExampleReports {
     /** A copy of the example whose entries all have the given reaction model version. */
     public static String withModelVersion(String name, int reactionModelVersion) {
         ObjectNode report = (ObjectNode) tree(name);
-        report.put("reportId", UUID.randomUUID().toString());
         report.get("entries").forEach(entry -> ((ObjectNode) entry).put("reactionModelVersion", reactionModelVersion));
         return report.toString();
     }

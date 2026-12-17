@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.reaction.observer.web.ingestion;
 
+import ch.admin.bit.jeap.reaction.observer.web.api.TraceIds;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.ServletSemanticAuthorization;
 import ch.admin.bit.jeap.security.resource.token.JeapAuthenticationToken;
 import jakarta.servlet.FilterChain;
@@ -13,12 +14,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.json.ProblemDetailJacksonMixin;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Semaphore;
 
@@ -40,36 +45,44 @@ public class ReactionReportAdmissionFilter extends OncePerRequestFilter {
     static final String RESOURCE = "reactions";
     static final String REPORT_OPERATION = "report";
 
+    /** Writes a problem detail as Spring MVC does: its properties, e.g. the trace id, at the top level. */
+    private static final JsonMapper PROBLEM_JSON = JsonMapper.builder()
+            .addMixIn(ProblemDetail.class, ProblemDetailJacksonMixin.class)
+            .build();
+
     private final ServletSemanticAuthorization authorization;
     private final IngestionProperties properties;
+    private final TraceIds traceIds;
     private final Semaphore permits;
 
-    public ReactionReportAdmissionFilter(ServletSemanticAuthorization authorization, IngestionProperties properties) {
+    public ReactionReportAdmissionFilter(ServletSemanticAuthorization authorization, IngestionProperties properties,
+                                         TraceIds traceIds) {
         this.authorization = authorization;
         this.properties = properties;
+        this.traceIds = traceIds;
         this.permits = new Semaphore(properties.maxConcurrentReports());
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"POST".equals(request.getMethod());
+        return !"PUT".equals(request.getMethod());
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         if (!hasReportRole()) {
-            reject(response, HttpStatus.FORBIDDEN, "The token does not have the role to report reactions.", false);
+            reject(request, response, HttpStatus.FORBIDDEN, "The token does not have the role to report reactions.", false);
             return;
         }
         long maxBytes = properties.maxReportSize().toBytes();
         if (request.getContentLengthLong() > maxBytes) {
-            reject(response, HttpStatus.CONTENT_TOO_LARGE, "The report is larger than " + maxBytes + " bytes.", false);
+            reject(request, response, HttpStatus.CONTENT_TOO_LARGE, "The report is larger than " + maxBytes + " bytes.", false);
             return;
         }
         if (!permits.tryAcquire()) {
             log.debug("Rejected a report: {} reports are being stored already", properties.maxConcurrentReports());
-            reject(response, HttpStatus.TOO_MANY_REQUESTS,
+            reject(request, response, HttpStatus.TOO_MANY_REQUESTS,
                     "The service is storing as many reports as it takes at a time. Repeat the report later.", true);
             return;
         }
@@ -79,7 +92,7 @@ public class ReactionReportAdmissionFilter extends OncePerRequestFilter {
             if (!ReportTooLargeException.isCause(e) || response.isCommitted()) {
                 throw e;
             }
-            reject(response, HttpStatus.CONTENT_TOO_LARGE, "The report is larger than " + maxBytes + " bytes.", false);
+            reject(request, response, HttpStatus.CONTENT_TOO_LARGE, "The report is larger than " + maxBytes + " bytes.", false);
         } finally {
             permits.release();
         }
@@ -90,8 +103,8 @@ public class ReactionReportAdmissionFilter extends OncePerRequestFilter {
                && authorization.hasRole(RESOURCE, REPORT_OPERATION);
     }
 
-    private void reject(HttpServletResponse response, HttpStatus status, String detail, boolean retryAfter)
-            throws IOException {
+    private void reject(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail,
+                        boolean retryAfter) throws IOException {
         response.resetBuffer();
         response.setStatus(status.value());
         if (retryAfter) {
@@ -99,8 +112,9 @@ public class ReactionReportAdmissionFilter extends OncePerRequestFilter {
         }
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.getWriter().write("{\"type\":\"about:blank\",\"title\":\"%s\",\"status\":%d,\"detail\":\"%s\"}"
-                .formatted(status.getReasonPhrase(), status.value(), detail));
+        ProblemDetail problem = traceIds.problem(status, detail);
+        problem.setInstance(URI.create(request.getRequestURI()));
+        response.getWriter().write(PROBLEM_JSON.writeValueAsString(problem));
     }
 
     /** A request whose body fails with {@link ReportTooLargeException} once it is longer than the limit. */

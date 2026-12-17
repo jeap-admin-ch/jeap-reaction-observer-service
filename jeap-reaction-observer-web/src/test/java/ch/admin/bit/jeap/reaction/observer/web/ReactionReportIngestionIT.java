@@ -5,7 +5,6 @@ import ch.admin.bit.jeap.reaction.observer.domain.ReportEntrySkipReason;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -20,7 +19,10 @@ import java.util.concurrent.TimeUnit;
 import static ch.admin.bit.jeap.reaction.observer.web.ExampleReports.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The cases of the contract of the input, with the example reports reporters check against as well. */
@@ -116,11 +118,63 @@ class ReactionReportIngestionIT extends HttpIngestionTestBase {
 
     @Test
     void invalidEnvelope_isRejected_andNothingIsStored() throws Exception {
-        reportExample(WITHOUT_REPORT_ID).andExpect(status().isBadRequest());
+        reportExample(WITHOUT_TIMEFRAME).andExpect(status().isBadRequest());
         reportExample(UNKNOWN_SCHEMA_VERSION).andExpect(status().isBadRequest());
 
         assertThat(reactions()).isZero();
         assertThat(count("select count(*) from observed_reaction")).isZero();
+    }
+
+    @Test
+    void reportIdThatIsNotAUuidVersion7_isRejected_andNothingIsStored() throws Exception {
+        String full = ExampleReports.load(FULL);
+        // Not a UUID, a shortened UUID that UUID.fromString would take, a UUID version 4, the Microsoft variant
+        for (String reportId : List.of("not-a-uuid", "1-2-3-4-5", "5f0c6c1e-3c2b-4c39-9f43-0b1f1b0b6d1a",
+                "019ab3c4-5d6e-7f80-ca1b-2c3d4e5f6071")) {
+            reportWithId(reportId, full, REPORT_ROLE)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.detail").value(containsString("reportId")));
+        }
+
+        assertThat(reactions()).isZero();
+        assertThat(count("select count(*) from reaction_report")).isZero();
+    }
+
+    @Test
+    void reportIdInUpperCase_isTheSameReport() throws Exception {
+        String reportId = ExampleReports.newReportId();
+        reportWithId(reportId, ExampleReports.load(FULL), REPORT_ROLE).andExpect(status().isNoContent());
+        reportWithId(reportId.toUpperCase(), ExampleReports.load(FULL), REPORT_ROLE).andExpect(status().isNoContent());
+
+        assertThat(countRowsOfReport(reportId)).isOne();
+    }
+
+    @Test
+    void reportIdOfAnotherReport_isAConflict_andNothingOfTheSecondIsStored() throws Exception {
+        String reportId = ExampleReports.newReportId();
+        reportWithId(reportId, ExampleReports.load(FULL), REPORT_ROLE).andExpect(status().isNoContent());
+
+        reportWithId(reportId, ExampleReports.load(TRIGGER_ONLY), REPORT_ROLE)
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        assertThat(reactions()).isOne();
+        assertThat(countedOfReport(reportId)).isEqualTo(42);
+    }
+
+    @Test
+    void repetitionWithThePropertiesInAnotherOrder_isARepetition() throws Exception {
+        String reportId = ExampleReports.newReportId();
+        reportWithId(reportId, ExampleReports.load(FULL), REPORT_ROLE).andExpect(status().isNoContent());
+        String reordered = """
+                {"entries": %s, "timeframe": {"end": "2026-11-20T10:10:00+01:00", "start": "2026-11-20T10:05:00+01:00"},
+                 "component": "jme-ros-order-service", "system": "JME", "schemaVersion": 1, "unknown": "ignored"}"""
+                .formatted(ExampleReports.tree(FULL).get("entries").toString());
+
+        reportWithId(reportId, reordered, REPORT_ROLE).andExpect(status().isNoContent());
+
+        assertThat(countRowsOfReport(reportId)).isOne();
     }
 
     @Test
@@ -139,6 +193,26 @@ class ReactionReportIngestionIT extends HttpIngestionTestBase {
         assertThat(reactionsWithId(FULL_REACTION_ID)).isOne();
         assertThat(countRowsOfReport(reportId(FULL))).isOne();
         assertThat(countedOfReport(reportId(FULL))).isEqualTo(42);
+    }
+
+    /**
+     * A reporter repeats a report while the service is still storing the first attempt, e.g. after a timeout. The
+     * second attempt waits for the first one and is answered as a repetition: the counts are stored once.
+     */
+    @Test
+    void concurrentRepetitionsOfAReport_countOnce() throws Exception {
+        String reportId = ExampleReports.newReportId();
+        String full = ExampleReports.load(FULL);
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<Integer> a = executor.submit(() -> statusOf(reportId, full, start));
+            Future<Integer> b = executor.submit(() -> statusOf(reportId, full, start));
+
+            assertThat(List.of(a.get(30, TimeUnit.SECONDS), b.get(30, TimeUnit.SECONDS))).containsOnly(204);
+        }
+
+        assertThat(countRowsOfReport(reportId)).isOne();
+        assertThat(countedOfReport(reportId)).isEqualTo(42);
     }
 
     @Test
@@ -179,7 +253,8 @@ class ReactionReportIngestionIT extends HttpIngestionTestBase {
     /** In a test of its own: a token given to MockMvc stays in the security context of the test until it ends. */
     @Test
     void roles_withoutToken_isUnauthorized() throws Exception {
-        mvc.perform(post(REPORTS_PATH).contentType(MediaType.APPLICATION_JSON).content(ExampleReports.load(FULL)))
+        mvc.perform(put(reportPath(ExampleReports.newReportId())).contentType(MediaType.APPLICATION_JSON)
+                        .content(ExampleReports.load(FULL)))
                 .andExpect(status().isUnauthorized());
 
         assertThat(reactions()).isZero();
@@ -208,27 +283,24 @@ class ReactionReportIngestionIT extends HttpIngestionTestBase {
      */
     @Test
     void concurrentReportsOfTheSameNewReaction_areBothStored() throws Exception {
-        String first = withNewReportId(FULL);
-        String second = withNewReportId(FULL);
+        String first = ExampleReports.newReportId();
+        String second = ExampleReports.newReportId();
+        String full = ExampleReports.load(FULL);
         CyclicBarrier start = new CyclicBarrier(2);
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<Integer> a = executor.submit(() -> statusOf(first, start));
-            Future<Integer> b = executor.submit(() -> statusOf(second, start));
+            Future<Integer> a = executor.submit(() -> statusOf(first, full, start));
+            Future<Integer> b = executor.submit(() -> statusOf(second, full, start));
 
             assertThat(List.of(a.get(30, TimeUnit.SECONDS), b.get(30, TimeUnit.SECONDS))).containsOnly(204);
         }
 
         assertThat(reactionsWithId(FULL_REACTION_ID)).isEqualTo(1);
-        assertThat(countRowsOfReport(reportIdOf(first))).isEqualTo(1);
-        assertThat(countRowsOfReport(reportIdOf(second))).isEqualTo(1);
+        assertThat(countRowsOfReport(first)).isEqualTo(1);
+        assertThat(countRowsOfReport(second)).isEqualTo(1);
     }
 
-    private static String reportIdOf(String json) {
-        return JsonMapper.builder().build().readTree(json).get("reportId").asString();
-    }
-
-    private int statusOf(String json, CyclicBarrier start) throws Exception {
+    private int statusOf(String reportId, String json, CyclicBarrier start) throws Exception {
         start.await(10, TimeUnit.SECONDS);
-        return report(json, REPORT_ROLE).andReturn().getResponse().getStatus();
+        return reportWithId(reportId, json, REPORT_ROLE).andReturn().getResponse().getStatus();
     }
 }

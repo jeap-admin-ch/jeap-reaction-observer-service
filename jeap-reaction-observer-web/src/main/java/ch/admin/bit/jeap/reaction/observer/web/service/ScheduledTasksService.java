@@ -3,6 +3,7 @@ package ch.admin.bit.jeap.reaction.observer.web.service;
 import ch.admin.bit.jeap.reaction.observer.web.GraphHolder;
 import ch.admin.bit.jeap.reaction.observer.domain.ObservedReactionRepository;
 import ch.admin.bit.jeap.reaction.observer.domain.ReactionGraphBuilderService;
+import ch.admin.bit.jeap.reaction.observer.domain.ReactionReportRepository;
 import ch.admin.bit.jeap.reaction.observer.domain.aggregation.AggregationService;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Graph;
 import ch.admin.bit.jeap.reaction.observer.web.config.ReactionObserverProperties;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 
+import static ch.admin.bit.jeap.reaction.observer.domain.aggregation.TimeUtils.getStartOfDay;
 import static ch.admin.bit.jeap.reaction.observer.domain.aggregation.TimeUtils.getToday;
 import static java.time.LocalDate.now;
 
@@ -30,6 +32,7 @@ public class ScheduledTasksService {
     private final ReactionObserverProperties properties;
     private final ReactionGraphBuilderService graphBuilder;
     private final GraphHolder graphHolder;
+    private final ReactionReportRepository reactionReportRepository;
 
     @PostConstruct
     public void init() {
@@ -88,6 +91,17 @@ public class ScheduledTasksService {
         } else {
             log.info("Finished scheduled housekeeping for observed reactions, deleted {} observed reactions", deleted);
         }
+        cleanUpReactionReports(maxDeletions);
+    }
+
+    /**
+     * The ids of the reports received over HTTP are kept for a day longer than their counts: a reporter repeats a
+     * report within minutes, and a repetition after the ids are deleted would be counted again.
+     */
+    private void cleanUpReactionReports(int maxDeletions) {
+        long deleted = reactionReportRepository.deleteReceivedBefore(getStartOfDay().minusDays(1),
+                properties.getHousekeepingObservedReactionsBatchSize(), maxDeletions);
+        log.info("Finished scheduled housekeeping for reaction reports, deleted {} reaction reports", deleted);
     }
 
     @SchedulerLock(name = "aggregated-data-housekeeping-task", lockAtLeastFor = "5s", lockAtMostFor = "2h")

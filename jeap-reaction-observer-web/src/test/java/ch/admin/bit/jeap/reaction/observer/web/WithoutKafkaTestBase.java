@@ -144,11 +144,27 @@ abstract class WithoutKafkaTestBase {
 
     @Test
     void report_withoutToken_isUnauthorized() {
-        ResponseEntity<String> response = exchange(HttpMethod.POST, HttpIngestionTestBase.REPORTS_PATH, null,
+        ResponseEntity<String> response = exchange(HttpMethod.PUT,
+                HttpIngestionTestBase.reportPath(ExampleReports.newReportId()), null,
                 ExampleReports.load(ExampleReports.FULL));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE)).contains("Bearer");
+    }
+
+    /** The error answers carry the trace id of the request, served by a real servlet container with its tracing. */
+    @Test
+    void errorAnswers_carryTheTraceId() {
+        ResponseEntity<String> notFound = exchange(HttpMethod.GET, "/api/does-not-exist",
+                bearer(HttpIngestionTestBase.READ_ROLE), null);
+        assertThat(notFound.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(notFound.getBody()).containsPattern("\"traceId\":\"[0-9a-f]{32}\"");
+
+        ResponseEntity<String> forbidden = exchange(HttpMethod.PUT,
+                HttpIngestionTestBase.reportPath(ExampleReports.newReportId()),
+                bearer(HttpIngestionTestBase.READ_ROLE), ExampleReports.load(ExampleReports.FULL));
+        assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(forbidden.getBody()).containsPattern("\"traceId\":\"[0-9a-f]{32}\"");
     }
 
     /**
@@ -163,7 +179,8 @@ abstract class WithoutKafkaTestBase {
             if (ExampleReports.ACROSS_MIDNIGHT.equals(example)) {
                 continue;
             }
-            ResponseEntity<String> response = exchange(HttpMethod.POST, HttpIngestionTestBase.REPORTS_PATH,
+            ResponseEntity<String> response = exchange(HttpMethod.PUT,
+                    HttpIngestionTestBase.reportPath(ExampleReports.newReportId()),
                     bearer(HttpIngestionTestBase.REPORT_ROLE),
                     ExampleReports.withTimeframe(example, start, start.plusMinutes(5)));
             assertThat(response.getStatusCode()).describedAs(example).isEqualTo(HttpStatus.NO_CONTENT);

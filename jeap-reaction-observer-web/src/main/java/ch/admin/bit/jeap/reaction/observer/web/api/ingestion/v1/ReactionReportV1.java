@@ -19,8 +19,9 @@ import java.util.List;
 public record ReactionReportV1(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", maximum = "1", example = "1", description = """
-                Version of this transport format, independent of the reaction model version and of the API \
-                version. A report of a version the service does not know is rejected as a whole.""")
+                Version of this format, independent of the reaction model version. It marks the format and \
+                guards it: a report of a version the service does not know is rejected as a whole with 400. An \
+                incompatible change of the format gets a path of its own, /api/reaction-reports/v2/{reportId}.""")
         Integer schemaVersion,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 1024, example = "jme", description = """
@@ -31,12 +32,6 @@ public record ReactionReportV1(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 1024, example = "jme-ros-order-service",
                 description = "The reporting component, like publisher.service of the events: its spring.application.name.")
         String component,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "uuid",
-                example = "5f0c6c1e-3c2b-4c39-9f43-0b1f1b0b6d1a", description = """
-                A random UUID per closed interval, the same in every repetition of the report. The service \
-                stores the counts of a report once, by this id.""")
-        String reportId,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
         TimeframeV1 timeframe,

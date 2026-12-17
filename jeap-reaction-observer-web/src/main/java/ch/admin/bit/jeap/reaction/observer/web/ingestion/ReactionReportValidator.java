@@ -13,7 +13,13 @@ import ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1.ReactionReportV1
 import ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1.ReportEntryV1;
 import ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1.TimeframeV1;
 
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -21,8 +27,9 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HexFormat;
 import java.util.Map;
-import java.util.Locale;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -47,8 +54,22 @@ public class ReactionReportValidator {
     /** Below the limit of PostgreSQL for an entry of the unique index on the type and FQN of an interface. */
     static final int MAX_INTERFACE_BYTES = 2400;
 
+    static final int REPORT_ID_VERSION = 7;
+    /** The variant of RFC 9562, as {@link UUID#variant()} numbers it. */
+    static final int REPORT_ID_VARIANT = 2;
+
+    /** {@link UUID#fromString} also takes shortened groups, the contract wants the canonical form. */
     private static final Pattern UUID_PATTERN =
             Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+
+    /**
+     * Writes the content of a report for its hash, independently of the order of the properties and of the keys of
+     * the maps in the request, so that a repetition has the hash of its first attempt.
+     */
+    private static final JsonMapper CANONICAL_JSON = JsonMapper.builder()
+            .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+            .build();
 
     private final Clock clock;
 
@@ -57,9 +78,11 @@ public class ReactionReportValidator {
     }
 
     /**
-     * @throws InvalidReportException if the envelope is invalid
+     * @param reportId the report id of the path of the request
+     * @throws InvalidReportException if the report id or the envelope is invalid
      */
-    public ValidatedReport validate(ReactionReportV1 report) {
+    public ValidatedReport validate(String reportId, ReactionReportV1 report) {
+        UUID id = parseReportId(reportId);
         checkEnvelope(report);
         String system = Reaction.normalizeSystem(report.system());
         String component = report.component();
@@ -97,8 +120,33 @@ public class ReactionReportValidator {
                 skip(skipped, ReportEntrySkipReason.VALUE_OUT_OF_RANGE);
             }
         }
-        return new ValidatedReport(ValidatedReport.IDEMPOTENCE_ID_PREFIX + report.reportId().toLowerCase(Locale.ROOT),
+        return new ValidatedReport(id, component, contentHash(report), receivedAt,
                 List.copyOf(definitions.values()), counts, skipped);
+    }
+
+    /**
+     * The report id as a UUID version 7 (RFC 9562). Its embedded time is not checked: a reporter whose clock is
+     * wrong still reports, and the time a report is counted for is its timeframe.
+     */
+    static UUID parseReportId(String reportId) {
+        if (reportId == null || !UUID_PATTERN.matcher(reportId).matches()) {
+            throw new InvalidReportException("reportId is not a UUID");
+        }
+        UUID id = UUID.fromString(reportId);
+        if (id.version() != REPORT_ID_VERSION || id.variant() != REPORT_ID_VARIANT) {
+            throw new InvalidReportException("reportId is not a UUID version 7 (RFC 9562)");
+        }
+        return id;
+    }
+
+    /** A SHA-256 of the report as the service read it; properties it does not know are not part of it. */
+    static String contentHash(ReactionReportV1 report) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(CANONICAL_JSON.writeValueAsBytes(report));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
     }
 
     private static void checkEnvelope(ReactionReportV1 report) {
@@ -114,9 +162,6 @@ public class ReactionReportValidator {
         }
         if (!isText(report.component(), MAX_NAME_LENGTH)) {
             throw new InvalidReportException("component is missing, blank or longer than " + MAX_NAME_LENGTH);
-        }
-        if (report.reportId() == null || !UUID_PATTERN.matcher(report.reportId()).matches()) {
-            throw new InvalidReportException("reportId is missing or not a UUID");
         }
         TimeframeV1 timeframe = report.timeframe();
         if (timeframe == null || timeframe.start() == null || timeframe.end() == null) {

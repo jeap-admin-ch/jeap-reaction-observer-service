@@ -27,7 +27,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -118,7 +118,6 @@ class HttpEventEquivalenceIT extends IntegrationTestBase {
         report.put("schemaVersion", 1);
         report.put("system", SYSTEM);
         report.put("component", HTTP_COMPONENT);
-        report.put("reportId", UUID.randomUUID().toString());
         report.putObject("timeframe")
                 .put("start", start.atOffset(ZoneOffset.ofHours(1)).toString())
                 .put("end", end.atOffset(ZoneOffset.ofHours(1)).toString());
@@ -137,7 +136,7 @@ class HttpEventEquivalenceIT extends IntegrationTestBase {
             testReaction.actions().forEach(action -> actions.add(observation(action)));
         }
 
-        mvc.perform(post(HttpIngestionTestBase.REPORTS_PATH)
+        mvc.perform(put(HttpIngestionTestBase.reportPath(ExampleReports.newReportId()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(report.toString())
                         .with(authentication(HttpIngestionTestBase.token(HttpIngestionTestBase.REPORT_ROLE))))

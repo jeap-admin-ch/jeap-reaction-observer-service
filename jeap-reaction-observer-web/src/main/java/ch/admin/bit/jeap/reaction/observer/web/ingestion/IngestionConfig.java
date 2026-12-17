@@ -1,7 +1,9 @@
 package ch.admin.bit.jeap.reaction.observer.web.ingestion;
 
 import ch.admin.bit.jeap.reaction.observer.domain.ObservedReactionRepository;
+import ch.admin.bit.jeap.reaction.observer.domain.ReactionReportRepository;
 import ch.admin.bit.jeap.reaction.observer.domain.ReactionRepository;
+import ch.admin.bit.jeap.reaction.observer.web.api.TraceIds;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.ServletSemanticAuthorization;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
@@ -16,8 +18,13 @@ import java.time.Clock;
 @EnableConfigurationProperties(IngestionProperties.class)
 public class IngestionConfig {
 
-    /** The path of the input, without the context path of the service. */
-    public static final String REACTION_REPORTS_PATH = "/api/ingestion/v1/reaction-reports";
+    /**
+     * The collection of the reaction reports, without the context path of the service. Without a version until its
+     * first incompatible change, which gets {@code /api/reaction-reports/v2/{reportId}}.
+     */
+    public static final String REACTION_REPORTS_PATH = "/api/reaction-reports";
+    /** The path of one report, by its id. */
+    public static final String REACTION_REPORT_PATH = REACTION_REPORTS_PATH + "/{reportId}";
 
     @Bean
     ReactionReportValidator reactionReportValidator() {
@@ -25,9 +32,10 @@ public class IngestionConfig {
     }
 
     @Bean
-    ReactionReportStore reactionReportStore(ReactionRepository reactionRepository,
+    ReactionReportStore reactionReportStore(ReactionReportRepository reactionReportRepository,
+                                            ReactionRepository reactionRepository,
                                             ObservedReactionRepository observedReactionRepository) {
-        return new ReactionReportStore(reactionRepository, observedReactionRepository);
+        return new ReactionReportStore(reactionReportRepository, reactionRepository, observedReactionRepository);
     }
 
     /**
@@ -36,10 +44,11 @@ public class IngestionConfig {
      */
     @Bean
     FilterRegistrationBean<ReactionReportAdmissionFilter> reactionReportAdmissionFilter(
-            ServletSemanticAuthorization authorization, IngestionProperties properties) {
+            ServletSemanticAuthorization authorization, IngestionProperties properties, TraceIds traceIds) {
         FilterRegistrationBean<ReactionReportAdmissionFilter> registration =
-                new FilterRegistrationBean<>(new ReactionReportAdmissionFilter(authorization, properties));
-        registration.addUrlPatterns(REACTION_REPORTS_PATH);
+                new FilterRegistrationBean<>(new ReactionReportAdmissionFilter(authorization, properties, traceIds));
+        // A servlet URL pattern: every path below the collection, i.e. every report
+        registration.addUrlPatterns(REACTION_REPORTS_PATH + "/*");
         registration.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER + 10);
         return registration;
     }

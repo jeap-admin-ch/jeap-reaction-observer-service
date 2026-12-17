@@ -1,8 +1,11 @@
 # Example reaction reports
 
-One report per case of the contract of `POST /api/ingestion/v1/reaction-reports`, used by the tests of the service
+One report per case of the contract of `PUT /api/reaction-reports/{reportId}`, used by the tests of the service
 (`ReactionReportIngestionIT`, `ReactionReportContractIT`). Reporters copy them to check what they send against the
-same cases. Each file is named after its case:
+same cases. Each file is named after its case.
+
+The reports carry no report id: it is in the path, a new UUID version 7 for each report, e.g.
+`019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6071`. The tests send each example under an id of its own.
 
 | File | Expected answer and result |
 |---|---|
@@ -15,8 +18,9 @@ same cases. Each file is named after its case:
 | `invalid-entry-next-to-valid-entry.json` | `204`; the valid entry is stored, the invalid one skipped |
 | `invalid-definition-of-known-reaction.json` | `204`; the known definition is unchanged, the count stored |
 | `valid-definition-with-invalid-count.json` | `204`; the definition is stored, the count skipped |
-| `envelope-without-report-id.json` | `400`; nothing is stored |
+| `envelope-without-timeframe.json` | `400`; nothing is stored |
 | `envelope-with-unknown-schema-version.json` | `400`; nothing is stored |
 | `interval-across-midnight.json` | `204`; the counts are assigned to the day of the start of the interval |
 
-Sending a report again does not count it twice.
+Sending a report again under the same report id does not count it twice; sending another report under the id of a
+stored one is answered `409`.

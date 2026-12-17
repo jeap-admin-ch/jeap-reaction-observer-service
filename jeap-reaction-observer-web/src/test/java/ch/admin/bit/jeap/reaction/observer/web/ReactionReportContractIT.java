@@ -30,7 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = "jeap.swagger.status=open")
 class ReactionReportContractIT extends HttpIngestionTestBase {
 
-    private static final String DOCUMENT = "/api-docs/reaction-observer-service-ingestion-v1";
+    private static final String DOCUMENT = "/api-docs/reaction-observer-service-reaction-reports";
+    private static final String REPORT_PATH = REPORTS_PATH + "/{reportId}";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private JsonNode document;
@@ -52,14 +53,22 @@ class ReactionReportContractIT extends HttpIngestionTestBase {
     @Test
     void document_describesTheInputOfReportsOnly() {
         assertThat(document.get("info").get("version").asString()).isEqualTo("1.0.0");
-        assertThat(document.get("paths").propertyNames()).containsExactly(REPORTS_PATH);
+        assertThat(document.get("paths").propertyNames()).containsExactly(REPORT_PATH);
+        assertThat(document.get("paths").get(REPORT_PATH).propertyNames()).containsExactly("put");
 
-        JsonNode post = document.get("paths").get(REPORTS_PATH).get("post");
-        assertThat(post.get("requestBody").get("content").get("application/json").get("schema").get("$ref").asString())
+        JsonNode put = document.get("paths").get(REPORT_PATH).get("put");
+        JsonNode reportId = put.get("parameters").get(0);
+        assertThat(reportId.get("in").asString()).isEqualTo("path");
+        assertThat(reportId.get("schema").get("format").asString()).isEqualTo("uuid");
+        assertThat(ExampleReports.newReportId()).matches(reportId.get("schema").get("pattern").asString());
+        assertThat("5f0c6c1e-3c2b-4c39-9f43-0b1f1b0b6d1a").doesNotMatch(reportId.get("schema").get("pattern").asString());
+        assertThat(document.get("components").get("schemas").get("ReactionReportV1").get("properties").has("reportId"))
+                .isFalse();
+        assertThat(put.get("requestBody").get("content").get("application/json").get("schema").get("$ref").asString())
                 .isEqualTo("#/components/schemas/ReactionReportV1");
-        JsonNode responses = post.get("responses");
+        JsonNode responses = put.get("responses");
         assertThat(responses.propertyNames())
-                .containsExactlyInAnyOrder("204", "400", "401", "403", "413", "429", "500", "503");
+                .containsExactlyInAnyOrder("204", "400", "401", "403", "409", "413", "429", "500", "503");
         assertThat(responses.get("429").get("headers").has(HttpHeaders.RETRY_AFTER)).isTrue();
         assertThat(responses.get("503").get("headers").has(HttpHeaders.RETRY_AFTER)).isTrue();
     }
@@ -70,7 +79,7 @@ class ReactionReportContractIT extends HttpIngestionTestBase {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
 
-        assertThat(v1.get("paths").propertyNames()).noneMatch(path -> path.startsWith("/api/ingestion"));
+        assertThat(v1.get("paths").propertyNames()).noneMatch(path -> path.startsWith(REPORTS_PATH));
     }
 
     @Test

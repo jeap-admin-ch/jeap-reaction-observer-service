@@ -5,6 +5,7 @@ import ch.admin.bit.jeap.reaction.observer.web.ingestion.ReactionReportStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.util.List;
@@ -22,6 +23,10 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -51,13 +56,18 @@ class ReactionReportAdmissionIT extends HttpIngestionTestBase {
 
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             List<Future<Integer>> storing = List.of(
-                    executor.submit(() -> reportStatus(withNewReportId(FULL))),
-                    executor.submit(() -> reportStatus(withNewReportId(TRIGGER_ONLY))));
+                    executor.submit(() -> reportStatus(load(FULL))),
+                    executor.submit(() -> reportStatus(load(TRIGGER_ONLY))));
             assertThat(bothStoring.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
 
-            report(withNewReportId(ACTION_ONLY), REPORT_ROLE)
+            report(load(ACTION_ONLY), REPORT_ROLE)
                     .andExpect(status().isTooManyRequests())
-                    .andExpect(header().string(HttpHeaders.RETRY_AFTER, "3"));
+                    .andExpect(header().string(HttpHeaders.RETRY_AFTER, "3"))
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(429))
+                    .andExpect(jsonPath("$.instance").value(startsWith(REPORTS_PATH + "/")))
+                    // The filter runs within the span of the request
+                    .andExpect(jsonPath("$.traceId").value(matchesPattern("[0-9a-f]{32}")));
 
             release.countDown();
             for (Future<Integer> report : storing) {
@@ -65,7 +75,7 @@ class ReactionReportAdmissionIT extends HttpIngestionTestBase {
             }
         }
         // The permits are released again
-        report(withNewReportId(ACTION_ONLY), REPORT_ROLE).andExpect(status().isNoContent());
+        report(load(ACTION_ONLY), REPORT_ROLE).andExpect(status().isNoContent());
     }
 
     @Test
@@ -74,7 +84,27 @@ class ReactionReportAdmissionIT extends HttpIngestionTestBase {
 
         reportExample(FULL)
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "3"));
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "3"))
+                .andExpect(jsonPath("$.traceId").value(matchesPattern("[0-9a-f]{32}")));
+    }
+
+    @Test
+    void errorAnswersOfTheController_carryTheTraceId() throws Exception {
+        reportExample(UNKNOWN_SCHEMA_VERSION)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.traceId").value(matchesPattern("[0-9a-f]{32}")));
+        reportExample(FULL).andExpect(status().isNoContent());
+        reportWithId(ExampleReports.reportId(FULL), load(TRIGGER_ONLY), REPORT_ROLE)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.traceId").value(matchesPattern("[0-9a-f]{32}")));
+    }
+
+    @Test
+    void reportWithoutTheReportRole_isAnswered403WithTheTraceId() throws Exception {
+        report(load(FULL), READ_ROLE)
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.traceId").value(matchesPattern("[0-9a-f]{32}")));
     }
 
     @Test
