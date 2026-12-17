@@ -1,9 +1,11 @@
 package ch.admin.bit.jeap.reaction.observer.micrometer;
 
+import ch.admin.bit.jeap.reaction.observer.domain.ReportEntrySkipReason;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 
+import static ch.admin.bit.jeap.reaction.observer.micrometer.MicrometerReactionObserverMetrics.SKIPPED_REPORT_ENTRIES;
 import static ch.admin.bit.jeap.reaction.observer.micrometer.MicrometerReactionObserverMetrics.UNKNOWN_REACTION_COUNTS;
 import static ch.admin.bit.jeap.reaction.observer.micrometer.MicrometerReactionObserverMetrics.UNPARSABLE_INTERFACES;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -13,6 +15,25 @@ class MicrometerReactionObserverMetricsTest {
 
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final MicrometerReactionObserverMetrics metrics = new MicrometerReactionObserverMetrics(meterRegistry);
+
+    @Test
+    void reportEntriesSkipped_isRegisteredAtZero_forEveryReason_andAccumulatesPerReason() {
+        for (ReportEntrySkipReason reason : ReportEntrySkipReason.values()) {
+            assertThat(skippedReportEntries(reason).count()).isZero();
+        }
+
+        metrics.reportEntriesSkipped(ReportEntrySkipReason.INVALID_DEFINITION, 2);
+        metrics.reportEntriesSkipped(ReportEntrySkipReason.INVALID_DEFINITION, 1);
+        metrics.reportEntriesSkipped(ReportEntrySkipReason.VALUE_OUT_OF_RANGE, 0);
+
+        assertThat(skippedReportEntries(ReportEntrySkipReason.INVALID_DEFINITION).count()).isEqualTo(3);
+        assertThat(skippedReportEntries(ReportEntrySkipReason.VALUE_OUT_OF_RANGE).count()).isZero();
+        assertThat(meterRegistry.find(SKIPPED_REPORT_ENTRIES).counters()).hasSize(ReportEntrySkipReason.values().length);
+    }
+
+    private Counter skippedReportEntries(ReportEntrySkipReason reason) {
+        return meterRegistry.get(SKIPPED_REPORT_ENTRIES).tag("reason", reason.tag()).counter();
+    }
 
     @Test
     void unknownReactionCountsSkipped_isRegisteredAtZero_beforeTheFirstSkip() {

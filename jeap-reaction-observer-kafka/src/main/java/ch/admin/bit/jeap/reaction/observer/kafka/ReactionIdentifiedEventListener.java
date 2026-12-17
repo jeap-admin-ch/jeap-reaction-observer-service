@@ -14,7 +14,6 @@ import org.springframework.kafka.support.Acknowledgment;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Locale;
 
 @Slf4j
 class ReactionIdentifiedEventListener {
@@ -62,7 +61,7 @@ class ReactionIdentifiedEventListener {
 
     private static Reaction createReaction(ReactionIdentifiedEvent event, String reactionId, Observation trigger, List<Observation> actions) {
         return new Reaction(
-                event.getPublisher().getSystem().toLowerCase(Locale.ROOT),
+                Reaction.normalizeSystem(event.getPublisher().getSystem()),
                 event.getPublisher().getService(),
                 reactionId,
                 toDomainObservation(trigger),

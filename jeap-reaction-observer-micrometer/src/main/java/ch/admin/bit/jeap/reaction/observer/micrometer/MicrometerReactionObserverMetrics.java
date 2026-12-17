@@ -2,10 +2,12 @@ package ch.admin.bit.jeap.reaction.observer.micrometer;
 
 import ch.admin.bit.jeap.reaction.observer.domain.InterfaceNodeFactory;
 import ch.admin.bit.jeap.reaction.observer.domain.ReactionObserverMetrics;
+import ch.admin.bit.jeap.reaction.observer.domain.ReportEntrySkipReason;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 
 import java.util.Locale;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -16,9 +18,11 @@ public class MicrometerReactionObserverMetrics implements ReactionObserverMetric
 
     static final String UNKNOWN_REACTION_COUNTS = "reaction_observer_service_unknown_reaction_counts";
     static final String UNPARSABLE_INTERFACES = "reaction_observer_service_unparsable_interfaces";
+    static final String SKIPPED_REPORT_ENTRIES = "reaction_observer_service_skipped_report_entries";
 
     private final Counter unknownReactionCounts;
     private final Map<String, Counter> unparsableInterfaceCounters;
+    private final Map<ReportEntrySkipReason, Counter> skippedReportEntryCounters;
 
     public MicrometerReactionObserverMetrics(MeterRegistry meterRegistry) {
         // Registered up front, so that the counter is exported as 0 before the first count is skipped
@@ -31,6 +35,20 @@ public class MicrometerReactionObserverMetrics implements ReactionObserverMetric
         this.unparsableInterfaceCounters = InterfaceNodeFactory.PARSED_TYPES.stream()
                 .collect(Collectors.toUnmodifiableMap(type -> type,
                         type -> registerUnparsableInterfaceCounter(meterRegistry, type)));
+        this.skippedReportEntryCounters = new EnumMap<>(ReportEntrySkipReason.class);
+        for (ReportEntrySkipReason reason : ReportEntrySkipReason.values()) {
+            skippedReportEntryCounters.put(reason, Counter.builder(SKIPPED_REPORT_ENTRIES)
+                    .description("Parts of entries of reaction reports received over HTTP that were skipped")
+                    .tag("reason", reason.tag())
+                    .register(meterRegistry));
+        }
+    }
+
+    @Override
+    public void reportEntriesSkipped(ReportEntrySkipReason reason, int skipped) {
+        if (skipped > 0) {
+            skippedReportEntryCounters.get(reason).increment(skipped);
+        }
     }
 
     @Override
