@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "system": "JME",
+  "component": "jme-ros-order-service",
+  "reportId": "5f0c6c1e-3c2b-4c39-9f43-0b1f1b0b6d1a",
+  "timeframe": { "start": "2026-11-20T10:05:00+01:00", "end": "2026-11-20T10:10:00+01:00" },
+  "entries": [
+    {
+      "reactionId": "event:JmeRosOrderSubmittedEvent#full",
+      "count": 42,
+      "reactionModelVersion": 2,
+      "definition": {
+        "identifiedAt": "2026-11-20T10:05:12.345+01:00",
+        "trigger": {
+          "id": "event:JmeRosOrderSubmittedEvent",
+          "type": "event",
+          "fqn": "JmeRosOrderSubmittedEvent",
+          "props": { "topic": "jme-ros-order-submitted" }
+        },
+        "actions": [
+          {
+            "id": "http_request:jme-ros-partner-service POST /api/partners/{}/credit-reservations",
+            "type": "http_request",
+            "fqn": "jme-ros-partner-service POST /api/partners/{}/credit-reservations",
+            "props": {}
+          },
+          {
+            "id": "command:JmeRosReserveStockCommand",
+            "type": "command",
+            "fqn": "JmeRosReserveStockCommand",
+            "props": { "topic": "jme-ros-reserve-stock" }
+          }
+        ]
+      }
+    }
+  ]
+}

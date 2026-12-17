@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "system": "jme",
+  "component": "jme-ros-order-service",
+  "reportId": "7a3d1c90-5e2b-4f7a-8d1c-3b9e0f4a6c02",
+  "timeframe": { "start": "2026-11-20T10:05:00+01:00", "end": "2026-11-20T10:10:00+01:00" },
+  "entries": [
+    {
+      "reactionId": "#scheduledCleanup",
+      "count": 1,
+      "reactionModelVersion": 2,
+      "definition": {
+        "identifiedAt": "2026-11-20T10:07:00+01:00",
+        "actions": [
+          {
+            "id": "event:JmeRosOrdersArchivedEvent",
+            "type": "event",
+            "fqn": "JmeRosOrdersArchivedEvent",
+            "props": { "topic": "jme-ros-orders-archived" }
+          }
+        ]
+      }
+    }
+  ]
+}

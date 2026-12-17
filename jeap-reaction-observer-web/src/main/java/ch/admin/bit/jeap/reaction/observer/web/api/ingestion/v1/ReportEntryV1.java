@@ -1,0 +1,38 @@
+package ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+/**
+ * How often a reaction was observed in the interval, and optionally its definition.
+ * <p>
+ * The numbers are read as {@code long}, so that a value out of the range the service stores skips the entry
+ * instead of failing the whole report.
+ */
+@Schema(name = "ReportEntryV1", description = """
+        How often a reaction was observed in the interval, under one reaction model version. An entry that breaks a \
+        rule is skipped, the other entries of the report are stored. The definition and the count are checked \
+        separately: a count of a known reaction is stored even if its definition is invalid, and a valid definition \
+        is stored even if its count is invalid.""")
+public record ReportEntryV1(
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 2048, example = "event:JmeRosOrderSubmittedEvent#3f2a", description = """
+                The id of the reaction as the reporter computed it, with the same meaning as in the events. A count \
+                of a reaction the service does not know and that has no definition in the report is skipped.""")
+        String reactionId,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", maximum = "2147483647", example = "42",
+                description = "How often the reaction was observed in the interval.")
+        Long count,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", maximum = "2147483647", example = "2",
+                description = """
+                        The reaction model version the reaction was observed under. Every version from 1 is \
+                        accepted, also one the service does not know yet.""")
+        Long reactionModelVersion,
+
+        @Schema(description = """
+                The definition of the reaction, if the reporter has not reported it yet or reports it again. A \
+                known reaction keeps its structure and identification timestamp; only its reaction model version \
+                is updated.""")
+        DefinitionV1 definition) {
+}

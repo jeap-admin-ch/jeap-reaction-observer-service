@@ -27,7 +27,8 @@ class ReactionsApiRoleCoverageTest {
     private static final String API_PACKAGE = "ch.admin.bit.jeap.reaction.observer.web.api";
     private static final Set<String> AUTHORIZATION_EXPRESSIONS = Set.of(
             "hasRole('reactions', 'read')",
-            "hasRole('reactions', 'write')");
+            "hasRole('reactions', 'write')",
+            "hasRole('reactions', 'report')");
 
     @Test
     void everyApiHandler_hasASemanticRoleAuthorizationCheck() {
@@ -47,7 +48,7 @@ class ReactionsApiRoleCoverageTest {
         }
 
         assertThat(unauthorized)
-                .describedAs("every handler under /api needs a semantic read/write @PreAuthorize role check")
+                .describedAs("every handler under /api needs a semantic read/write/report @PreAuthorize role check")
                 .isEmpty();
     }
 

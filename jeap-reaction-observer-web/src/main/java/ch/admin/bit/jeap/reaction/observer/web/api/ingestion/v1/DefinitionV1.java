@@ -1,0 +1,24 @@
+package ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1;
+
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+
+/** The structure of a reaction: its trigger and its actions. */
+@Schema(name = "DefinitionV1", description = "The structure of a reaction: a trigger, actions, or both.")
+public record DefinitionV1(
+
+        @Schema(example = "2026-11-20T10:05:12.345+01:00", description = """
+                When the reporter identified the reaction. Stored for a reaction the service does not know yet; if \
+                missing, the time the report is received.""")
+        OffsetDateTime identifiedAt,
+
+        @Schema(description = "What triggered the reaction. A definition has a trigger, at least one action, or both.")
+        ObservationV1 trigger,
+
+        @ArraySchema(schema = @Schema(implementation = ObservationV1.class),
+                arraySchema = @Schema(description = "What the reaction did."))
+        List<ObservationV1> actions) {
+}

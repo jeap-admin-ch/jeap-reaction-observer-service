@@ -33,6 +33,7 @@ public class WebSecurityConfig {
     private static final String RESOURCE = "reactions";
     private static final String READ_OPERATION = "read";
     private static final String WRITE_OPERATION = "write";
+    private static final String REPORT_OPERATION = "report";
 
     @Value("${" + SYSTEM_NAME_PROPERTY + ":}")
     private String systemName;
@@ -84,8 +85,10 @@ public class WebSecurityConfig {
         http.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt
                 .decoder(jwtDecoder)
                 .jwtAuthenticationConverter(authenticationConverter)));
-        log.info("The API accepts bearer tokens authorized with the semantic role '{}_@{}_#{}' or '{}_@{}_#{}'.",
-                systemName, RESOURCE, READ_OPERATION, systemName, RESOURCE, WRITE_OPERATION);
+        log.info("The API accepts bearer tokens authorized with the semantic role '{}_@{}_#{}' or '{}_@{}_#{}', the " +
+                 "input of reaction reports those with '{}_@{}_#{}'.",
+                systemName, RESOURCE, READ_OPERATION, systemName, RESOURCE, WRITE_OPERATION,
+                systemName, RESOURCE, REPORT_OPERATION);
     }
 
     /**

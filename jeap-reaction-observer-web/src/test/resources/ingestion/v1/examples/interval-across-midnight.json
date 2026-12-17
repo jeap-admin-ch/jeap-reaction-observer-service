@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "system": "jme",
+  "component": "jme-ros-order-service",
+  "reportId": "1b2c3d4e-5f6a-4b7c-9d8e-9f0a1b2c3d10",
+  "timeframe": { "start": "2026-11-20T23:57:00+01:00", "end": "2026-11-21T00:02:00+01:00" },
+  "entries": [
+    {
+      "reactionId": "event:JmeRosOrderSubmittedEvent#full",
+      "count": 2,
+      "reactionModelVersion": 2,
+      "definition": {
+        "identifiedAt": "2026-11-20T23:58:00+01:00",
+        "trigger": {
+          "id": "event:JmeRosOrderSubmittedEvent",
+          "type": "event",
+          "fqn": "JmeRosOrderSubmittedEvent",
+          "props": { "topic": "jme-ros-order-submitted" }
+        },
+        "actions": [
+          {
+            "id": "http_request:jme-ros-partner-service POST /api/partners/{}/credit-reservations",
+            "type": "http_request",
+            "fqn": "jme-ros-partner-service POST /api/partners/{}/credit-reservations",
+            "props": {}
+          },
+          {
+            "id": "command:JmeRosReserveStockCommand",
+            "type": "command",
+            "fqn": "JmeRosReserveStockCommand",
+            "props": { "topic": "jme-ros-reserve-stock" }
+          }
+        ]
+      }
+    }
+  ]
+}

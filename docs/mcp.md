@@ -283,8 +283,8 @@ The module contributes the following defaults with the lowest precedence; an ins
 stages. The database reads of a call run in one read-only transaction whose timeout - `query-timeout-seconds` - the
 database applies as statement timeout, so that a slow query is cancelled rather than left running after the call
 timed out. The concurrency limits let the tools that read the database hold at most 8 connections together, of the
-connection pool (`spring.datasource.hikari.maximum-pool-size`, 20 by default) shared with the Kafka listeners, the
-REST API and the scheduled jobs. An instance that lowers the pool should lower the limits with it.
+connection pool (`spring.datasource.hikari.maximum-pool-size`, 30 by default) shared with the Kafka listeners, the
+HTTP input of reports, the REST API and the scheduled jobs. An instance that lowers the pool should lower the limits with it.
 
 ## Connecting a client
 
