@@ -15,6 +15,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.time.ZonedDateTime;
+import java.time.chrono.ChronoZonedDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +36,17 @@ import static org.mockito.Mockito.verify;
 @MockitoBean(types = ReactionObserverMetrics.class)
 @Slf4j
 class ReactionRepositoryImplTest extends PostgresTestContainerBase {
+
+    /**
+     * A reaction read from the database has its identification timestamp in the zone the database returns, with the
+     * precision of PostgreSQL: microseconds.
+     */
+    private static final Comparator<ChronoZonedDateTime<?>> SAME_INSTANT = ChronoZonedDateTime.timeLineOrder();
+
+    private static ZonedDateTime now() {
+        return ZonedDateTime.now().truncatedTo(ChronoUnit.MICROS);
+    }
+
 
     @Autowired
     private ReactionRepository reactionRepository;
@@ -56,9 +70,9 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
             Observation topicB = new Observation("b", type, "Shared/variant", Map.of("topic", "topic-b"));
             Observation legacy = new Observation("legacy", type, "Shared/variant", Map.of());
             reactionRepository.save(new Reaction("system", type, "producer", null,
-                    List.of(topicA, topicB, legacy), ZonedDateTime.now()));
+                    List.of(topicA, topicB, legacy), now()));
             reactionRepository.save(new Reaction("system", type, "consumer", topicA,
-                    List.of(topicB), ZonedDateTime.now()));
+                    List.of(topicB), now()));
             entityManager.flush();
             entityManager.clear();
 
@@ -82,7 +96,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
                 new Observation("known-topic", "event", "Shared", Map.of("topic", "topic-a")));
         for (Observation observation : observations) {
             reactionRepository.save(new Reaction("system", "legacy", observation.id(), observation,
-                    List.of(), ZonedDateTime.now()));
+                    List.of(), now()));
         }
         assertThat(jpaInterfaceRepository.findAll()).extracting(InterfaceEntity::getFqn)
                 .containsExactlyInAnyOrder(":Shared", "topic-a:Shared");
@@ -93,7 +107,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
         for (String topic : List.of("topic-a", "topic-b")) {
             reactionRepository.save(new Reaction("system", "component", topic,
                     new Observation(topic, "http_request", "service GET /", Map.of("topic", topic)),
-                    List.of(), ZonedDateTime.now()));
+                    List.of(), now()));
         }
         assertThat(jpaInterfaceRepository.findAll()).singleElement()
                 .satisfies(i -> assertThat(i.getFqn()).isEqualTo("service GET /"));
@@ -102,7 +116,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     @Test
     void save_storesTheReactionModelVersionOfANewReaction() {
         Observation action = new Observation("a1", "actionType", "actionFqn", Map.of());
-        var identifiedReaction = new Reaction("system0", "componentV", "reactionV", null, List.of(action), ZonedDateTime.now(), 2);
+        var identifiedReaction = new Reaction("system0", "componentV", "reactionV", null, List.of(action), now(), 2);
 
         reactionRepository.save(identifiedReaction);
 
@@ -137,7 +151,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     void save_noProps() {
         Observation trigger = new Observation("t1", "triggerType", "triggerFqn", Map.of());
         Observation action = new Observation("a1", "actionType", "actionFqn", Map.of());
-        var identifiedReaction = new Reaction("system0", "component0", "reaction0", trigger, List.of(action), ZonedDateTime.now());
+        var identifiedReaction = new Reaction("system0", "component0", "reaction0", trigger, List.of(action), now());
 
         reactionRepository.save(identifiedReaction);
 
@@ -146,6 +160,8 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
                 .isPresent();
         Reaction reaction = foundReaction.get();
         assertThat(reaction)
+                .usingRecursiveComparison()
+                .withComparatorForType(SAME_INSTANT, ZonedDateTime.class)
                 .isEqualTo(identifiedReaction);
     }
 
@@ -154,7 +170,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
         Observation trigger = new Observation("t1", "triggerType", "triggerFqn", Map.of());
         Observation action1 = new Observation("a1", "actionType", "actionFqn", Map.of());
         Observation action2 = new Observation("a2", "actionType", "actionFqn", Map.of());
-        var identifiedReaction = new Reaction("system0","component0", "reaction1", trigger, List.of(action1, action2), ZonedDateTime.now());
+        var identifiedReaction = new Reaction("system0","component0", "reaction1", trigger, List.of(action1, action2), now());
 
         reactionRepository.save(identifiedReaction);
 
@@ -163,6 +179,8 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
                 .isPresent();
         Reaction reaction = foundReaction.get();
         assertThat(reaction)
+                .usingRecursiveComparison()
+                .withComparatorForType(SAME_INSTANT, ZonedDateTime.class)
                 .isEqualTo(identifiedReaction);
         assertThat(reaction.actions())
                 .hasSize(2)
@@ -173,7 +191,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     void save_withProps() {
         Observation trigger = new Observation("t1", "triggerType", "triggerFqn", Map.of("key1", "value2"));
         Observation action = new Observation("a1", "actionType", "actionFqn", Map.of("key2", "value2"));
-        var identifiedReaction = new Reaction("system0","component1", "reaction1", trigger, List.of(action), ZonedDateTime.now());
+        var identifiedReaction = new Reaction("system0","component1", "reaction1", trigger, List.of(action), now());
 
         reactionRepository.save(identifiedReaction);
 
@@ -182,6 +200,8 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
                 .isPresent();
         Reaction reaction = foundReaction.get();
         assertThat(reaction)
+                .usingRecursiveComparison()
+                .withComparatorForType(SAME_INSTANT, ZonedDateTime.class)
                 .isEqualTo(identifiedReaction);
     }
 
@@ -189,7 +209,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     void save_actionOnly() {
         Observation trigger = null;
         Observation action = new Observation("a1", "actionOnlyType", "actionFqn", Map.of("key2", "value2"));
-        var identifiedReaction = new Reaction("system0","component2", "reactionActionOnly", trigger, List.of(action), ZonedDateTime.now());
+        var identifiedReaction = new Reaction("system0","component2", "reactionActionOnly", trigger, List.of(action), now());
 
         reactionRepository.save(identifiedReaction);
 
@@ -198,6 +218,8 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
                 .isPresent();
         Reaction reaction = foundReaction.get();
         assertThat(reaction)
+                .usingRecursiveComparison()
+                .withComparatorForType(SAME_INSTANT, ZonedDateTime.class)
                 .isEqualTo(identifiedReaction);
     }
 
@@ -205,7 +227,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     void save_triggerOnly() {
         Observation trigger = new Observation("t1", "triggerOnlyType", "triggerFqn", Map.of("key1", "value2"));
         List<Observation> actions = Collections.emptyList();
-        var identifiedReaction = new Reaction("system0","component3", "reactionTriggerOnly", trigger, actions, ZonedDateTime.now());
+        var identifiedReaction = new Reaction("system0","component3", "reactionTriggerOnly", trigger, actions, now());
 
         reactionRepository.save(identifiedReaction);
 
@@ -214,6 +236,8 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
                 .isPresent();
         Reaction reaction = foundReaction.get();
         assertThat(reaction)
+                .usingRecursiveComparison()
+                .withComparatorForType(SAME_INSTANT, ZonedDateTime.class)
                 .isEqualTo(identifiedReaction);
     }
 
@@ -221,7 +245,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     void save_isIdempotent() {
         Observation trigger = new Observation("t1", "triggerType", "triggerFqn", Map.of());
         Observation action = new Observation("a1", "actionType", "actionFqn", Map.of());
-        var identifiedReaction = new Reaction("system0","component4", "reaction1", trigger, List.of(action), ZonedDateTime.now());
+        var identifiedReaction = new Reaction("system0","component4", "reaction1", trigger, List.of(action), now());
 
         reactionRepository.save(identifiedReaction);
         reactionRepository.save(identifiedReaction);
@@ -232,13 +256,15 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
                 .isPresent();
         Reaction reaction = foundReaction.get();
         assertThat(reaction)
+                .usingRecursiveComparison()
+                .withComparatorForType(SAME_INSTANT, ZonedDateTime.class)
                 .isEqualTo(identifiedReaction);
     }
 
     @Test
     void save_triggerId_isSaved() {
         Observation trigger = new Observation("t1", "triggerType", "triggerFqn", Map.of());
-        var identifiedReaction = new Reaction("system0","component5", "reaction1", trigger, List.of(), ZonedDateTime.now());
+        var identifiedReaction = new Reaction("system0","component5", "reaction1", trigger, List.of(), now());
 
         reactionRepository.save(identifiedReaction);
 
@@ -250,7 +276,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     @Test
     void save_actionId_isSaved() {
         Observation action = new Observation("a1", "actionType", "actionFqn", Map.of());
-        var identifiedReaction = new Reaction("system0","component0", "#action0", null, List.of(action), ZonedDateTime.now());
+        var identifiedReaction = new Reaction("system0","component0", "#action0", null, List.of(action), now());
 
         reactionRepository.save(identifiedReaction);
 
@@ -263,7 +289,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     void save_triggerAndActionIds_areSaved() {
         Observation trigger = new Observation("t1", "triggerType", "triggerFqn", Map.of());
         Observation action = new Observation("a1", "actionType", "actionFqn", Map.of());
-        var identifiedReaction = new Reaction("system0","component0", "reaction3", trigger, List.of(action), ZonedDateTime.now());
+        var identifiedReaction = new Reaction("system0","component0", "reaction3", trigger, List.of(action), now());
 
         reactionRepository.save(identifiedReaction);
 
@@ -277,11 +303,11 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     void save_reusesExistingInterface() {
         Observation trigger1 = new Observation("t1", "sharedType", "sharedFqn", Map.of());
         Observation action1 = new Observation("a1", "sharedType", "sharedFqn", Map.of());
-        Reaction reaction1 = new Reaction("system0", "componentX", "reactionX1", trigger1, List.of(action1), ZonedDateTime.now());
+        Reaction reaction1 = new Reaction("system0", "componentX", "reactionX1", trigger1, List.of(action1), now());
 
         Observation trigger2 = new Observation("t2", "sharedType", "sharedFqn", Map.of());
         Observation action2 = new Observation("a2", "sharedType", "sharedFqn", Map.of());
-        Reaction reaction2 = new Reaction("system0", "componentX", "reactionX2", trigger2, List.of(action2), ZonedDateTime.now());
+        Reaction reaction2 = new Reaction("system0", "componentX", "reactionX2", trigger2, List.of(action2), now());
 
         reactionRepository.save(reaction1);
         reactionRepository.save(reaction2);
@@ -300,7 +326,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     void save_createsInterfaceEntity() {
         Observation trigger = new Observation("t1", "newType", "newFqn", Map.of());
         Observation action = new Observation("a1", "newType", "newFqn", Map.of());
-        Reaction reaction = new Reaction("system0", "componentY", "reactionY", trigger, List.of(action), ZonedDateTime.now());
+        Reaction reaction = new Reaction("system0", "componentY", "reactionY", trigger, List.of(action), now());
 
         reactionRepository.save(reaction);
 
@@ -312,7 +338,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
     void save_doesNotDuplicateInterface() {
         Observation trigger = new Observation("t1", "dupType", "dupFqn", Map.of());
         Observation action = new Observation("a1", "dupType", "dupFqn", Map.of());
-        Reaction reaction = new Reaction("system0", "componentD", "reactionD", trigger, List.of(action), ZonedDateTime.now());
+        Reaction reaction = new Reaction("system0", "componentD", "reactionD", trigger, List.of(action), now());
 
         reactionRepository.save(reaction);
         reactionRepository.save(reaction); // idempotent
@@ -326,7 +352,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
         // "trigger.type() != null && trigger.fqn() != null" must prevent interface resolution
         Observation triggerWithNullType = new Observation("t1", null, null, Map.of());
         Reaction reaction = new Reaction("system0", "componentNull", "reactionNullTrigger",
-                triggerWithNullType, List.of(), ZonedDateTime.now());
+                triggerWithNullType, List.of(), now());
 
         reactionRepository.save(reaction);
 
@@ -345,7 +371,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
         // trigger is null → saveProps(reactionId, null, true) must be a no-op
         Observation action = new Observation("a1", "actionType", "actionFqn", Map.of());
         Reaction reaction = new Reaction("system0", "componentNullObs", "reactionNullObs",
-                null, List.of(action), ZonedDateTime.now());
+                null, List.of(action), now());
 
         // must not throw
         reactionRepository.save(reaction);
@@ -361,7 +387,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
         Observation trigger = new Observation("t1", "triggerType", "triggerFqn", Map.of());
         Observation action = new Observation("a1", "actionType", "actionFqn", Map.of());
         Reaction reaction = new Reaction("system0", "componentEmptyProps", "reactionEmptyProps",
-                trigger, List.of(action), ZonedDateTime.now());
+                trigger, List.of(action), now());
 
         reactionRepository.save(reaction);
 
@@ -382,7 +408,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
 
         Observation trigger = new Observation("t1", "ghostType", "ghostFqn", Map.of());
         Reaction reaction = new Reaction("system0", "componentGhost", "reactionGhost",
-                trigger, List.of(), ZonedDateTime.now());
+                trigger, List.of(), now());
 
         assertThatThrownBy(() -> reactionRepository.save(reaction))
                 .isInstanceOf(IllegalStateException.class)
@@ -404,12 +430,14 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
         Observation unknownTypeAction = new Observation("scheduled:nightly-job", "scheduled", "nightly-job", Map.of());
         Observation eventAction = new Observation("event:OrderCreated", "event", "OrderCreated", Map.of());
         var identifiedReaction = new Reaction("system0", "component0", "reactionWithHttp", httpTrigger,
-                List.of(httpAction, unknownTypeAction, eventAction), ZonedDateTime.now());
+                List.of(httpAction, unknownTypeAction, eventAction), now());
 
         reactionRepository.save(identifiedReaction);
 
-        assertThat(reactionRepository.findByComponentAndReactionId("component0", "reactionWithHttp"))
-                .contains(identifiedReaction);
+        assertThat(reactionRepository.findByComponentAndReactionId("component0", "reactionWithHttp")).get()
+                .usingRecursiveComparison()
+                .withComparatorForType(SAME_INSTANT, ZonedDateTime.class)
+                .isEqualTo(identifiedReaction);
     }
 
     @Test
@@ -423,10 +451,10 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
         String longestReactionId = longestTriggerId + "#" + "0123456789abcdef".repeat(2);
         assertThat(longestReactionId).hasSize(1582);
         var withActions = new Reaction("system0", "component0", longestReactionId, httpTrigger,
-                List.of(eventAction), ZonedDateTime.now());
+                List.of(eventAction), now());
         // The id of a reaction with a trigger only is the id of the trigger
         var triggerOnly = new Reaction("system0", "component0", longestTriggerId, httpTrigger,
-                List.of(), ZonedDateTime.now());
+                List.of(), now());
 
         reactionRepository.save(withActions);
         reactionRepository.save(triggerOnly);
@@ -461,7 +489,7 @@ class ReactionRepositoryImplTest extends PostgresTestContainerBase {
         Observation eventAction = new Observation("event:OrderCreated", "event", "OrderCreated", Map.of());
 
         reactionRepository.save(new Reaction("system0", longComponent, longestReactionId, httpTrigger,
-                List.of(eventAction), ZonedDateTime.now()));
+                List.of(eventAction), now()));
 
         entityManager.flush();
         entityManager.clear();

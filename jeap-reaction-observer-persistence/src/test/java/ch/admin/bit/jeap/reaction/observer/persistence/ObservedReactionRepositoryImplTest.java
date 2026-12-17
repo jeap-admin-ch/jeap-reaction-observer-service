@@ -12,12 +12,16 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.StreamSupport;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 
@@ -38,6 +42,29 @@ class ObservedReactionRepositoryImplTest extends PostgresTestContainerBase {
 
     @MockitoBean
     private ReactionObserverMetrics metrics;
+
+    @MockitoSpyBean
+    private JpaReactionRepository jpaReactionRepository;
+
+    @Test
+    void saveAll_whenTheIdempotenceIdIsStored_thenNoReactionIsLookedUp() {
+        // given: a count that is stored
+        String component = "componentReplayed";
+        String idempotenceId = "idempotenceReplayed";
+        Reaction reaction = new Reaction("systemABC", component, "reactionReplayed",
+                new Observation("t1", "event", "SomeEvent", Map.of()), List.of(), ZonedDateTime.now());
+        reactionRepository.save(reaction);
+        ObservedReaction observedReaction = new ObservedReaction(component, reaction.reactionId(),
+                new Timeframe(ZonedDateTime.now(), ZonedDateTime.now().plusHours(1)), 5);
+        observedReactionRepository.saveAll(idempotenceId, List.of(observedReaction));
+        clearInvocations(jpaReactionRepository);
+
+        // when: it is saved again
+        observedReactionRepository.saveAll(idempotenceId, List.of(observedReaction));
+
+        // then: the idempotence id is checked before the reactions are looked up, so nothing is looked up
+        verify(jpaReactionRepository, never()).findFksByComponentAndReactionIdIn(any(), any());
+    }
 
     @Test
     void saveAll_storesTheReactionModelVersionAndTheUnidentifiedActions() {

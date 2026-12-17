@@ -10,7 +10,6 @@ import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -68,26 +67,43 @@ class ReactionRepositoryImplConcurrencyTest extends PostgresTestContainerBase {
     }
 
     @Test
-    void save_whenAReactionIsIdentifiedConcurrentlyForTheFirstTime_thenOneCreatesItAndTheOtherFailsAndCanBeRepeated() throws Exception {
+    void save_whenAReactionIsIdentifiedConcurrentlyForTheFirstTime_thenOneCreatesItAndNoneFails() throws Exception {
         // given: two identifications that both find the reaction unknown before either of them creates it
         letTwoIdentificationsFindTheReactionUnknownFirst();
 
         // when: they run concurrently
-        List<Throwable> failures = saveConcurrently(reaction(1));
+        List<Throwable> failures = runConcurrently(
+                () -> reactionRepository.save(reaction(REACTION_ID, 2)),
+                () -> reactionRepository.save(reaction(REACTION_ID, 2)));
 
-        // then: there is exactly one reaction, and the identification that lost fails
-        assertThat(failures).singleElement().isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(jdbcTemplate.queryForObject("select count(*) from reaction where component = ?", Integer.class, COMPONENT))
-                .isEqualTo(1);
-
-        // when: the identification that lost is repeated
-        reactionRepository.save(reaction(2));
-
-        // then: it finds the reaction and records its reaction model version
-        assertThat(jdbcTemplate.queryForObject("select count(*) from reaction where component = ?", Integer.class, COMPONENT))
+        // then: none fails, and there is exactly one reaction with its action stored once
+        assertThat(failures).isEmpty();
+        assertThat(countOf("select count(*) from reaction where component = ?")).isEqualTo(1);
+        assertThat(countOf("select count(*) from action a join reaction r on a.reaction_id = r.id where r.component = ?"))
                 .isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("select last_identified_by_model_version from reaction where component = ?", Integer.class, COMPONENT))
                 .isEqualTo(2);
+    }
+
+    @Test
+    void saveAll_whenTwoCallsIdentifyTheSameNewReactionsInOppositeOrders_thenNeitherDeadlocksNorFails() throws Exception {
+        // given: two calls that both find the first reaction unknown before either of them creates it
+        letTwoIdentificationsFindTheReactionUnknownFirst();
+
+        // when: they identify the same two new reactions, in opposite orders
+        List<Throwable> failures = runConcurrently(
+                () -> reactionRepository.saveAll(List.of(reaction("reactionA", 2), reaction("reactionB", 2))),
+                () -> reactionRepository.saveAll(List.of(reaction("reactionB", 2), reaction("reactionA", 2))));
+
+        // then: both succeed, and each reaction exists once
+        assertThat(failures).isEmpty();
+        assertThat(countOf("select count(*) from reaction where component = ?")).isEqualTo(2);
+        assertThat(countOf("select count(*) from action a join reaction r on a.reaction_id = r.id where r.component = ?"))
+                .isEqualTo(2);
+    }
+
+    private Integer countOf(String sql) {
+        return jdbcTemplate.queryForObject(sql, Integer.class, COMPONENT);
     }
 
     private void letTwoIdentificationsFindTheReactionUnknownFirst() {
@@ -102,11 +118,9 @@ class ReactionRepositoryImplConcurrencyTest extends PostgresTestContainerBase {
                 .when(jpaReactionRepository).updateLastIdentifiedByModelVersion(anyString(), anyString(), anyInt());
     }
 
-    private List<Throwable> saveConcurrently(Reaction reaction) throws InterruptedException, TimeoutException {
+    private List<Throwable> runConcurrently(Runnable first, Runnable second) throws InterruptedException, TimeoutException {
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            List<Future<?>> saves = List.of(
-                    executor.submit(() -> reactionRepository.save(reaction)),
-                    executor.submit(() -> reactionRepository.save(reaction)));
+            List<Future<?>> saves = List.of(executor.submit(first), executor.submit(second));
             List<Throwable> failures = new ArrayList<>();
             for (Future<?> save : saves) {
                 try {
@@ -119,8 +133,8 @@ class ReactionRepositoryImplConcurrencyTest extends PostgresTestContainerBase {
         }
     }
 
-    private static Reaction reaction(int reactionModelVersion) {
-        return new Reaction("system0", COMPONENT, REACTION_ID,
+    private static Reaction reaction(String reactionId, int reactionModelVersion) {
+        return new Reaction("system0", COMPONENT, reactionId,
                 new Observation("t1", "event", "SomeEvent", Map.of()),
                 List.of(new Observation("a1", "command", "SomeCommand", Map.of())),
                 ZonedDateTime.now(), reactionModelVersion);

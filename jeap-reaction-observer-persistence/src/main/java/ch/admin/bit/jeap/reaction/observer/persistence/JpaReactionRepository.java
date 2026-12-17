@@ -3,7 +3,7 @@ package ch.admin.bit.jeap.reaction.observer.persistence;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.CrudRepository;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-interface JpaReactionRepository extends CrudRepository<ReactionEntity, Long> {
+interface JpaReactionRepository extends JpaRepository<ReactionEntity, Long> {
 
     /**
      * Records the reaction model version of an identification of a reaction.

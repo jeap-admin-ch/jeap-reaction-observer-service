@@ -24,8 +24,13 @@ class PersistenceAutoConfiguration {
     }
 
     @Bean
-    ReactionRepositoryImpl identifiedReactionRepository(JpaReactionRepository jpaReactionRepository, JpaObservationPropertiesRepository propertiesRepository, JpaInterfaceRepository jpaInterfaceRepository) {
-        return new ReactionRepositoryImpl(jpaReactionRepository, propertiesRepository, jpaInterfaceRepository);
+    ReactionRepositoryImpl identifiedReactionRepository(JpaReactionRepository jpaReactionRepository,
+                                                        JpaActionRepository jpaActionRepository,
+                                                        JpaObservationPropertiesRepository propertiesRepository,
+                                                        JpaInterfaceRepository jpaInterfaceRepository,
+                                                        JdbcTemplate jdbcTemplate) {
+        return new ReactionRepositoryImpl(jpaReactionRepository, jpaActionRepository, propertiesRepository,
+                jpaInterfaceRepository, new ReactionInserter(jdbcTemplate));
     }
 
     @Bean
