@@ -20,7 +20,7 @@ import java.util.UUID;
  * @param counts      the valid counts
  * @param skipped     how many parts of entries were skipped, per reason
  */
-public record ValidatedReport(UUID reportId, String component, String contentHash, ZonedDateTime receivedAt,
+record ValidatedReport(UUID reportId, String component, String contentHash, ZonedDateTime receivedAt,
                               List<Reaction> definitions, List<ObservedReaction> counts,
                               Map<ReportEntrySkipReason, Integer> skipped) {
 
@@ -28,11 +28,11 @@ public record ValidatedReport(UUID reportId, String component, String contentHas
     private static final String IDEMPOTENCE_ID_PREFIX = "http_";
 
     /** The idempotence id of the counts, {@code http_<reportId>} with the report id in lower case. */
-    public String idempotenceId() {
+    String idempotenceId() {
         return IDEMPOTENCE_ID_PREFIX + reportId;
     }
 
-    public int skippedTotal() {
+    int skippedTotal() {
         return skipped.values().stream().mapToInt(Integer::intValue).sum();
     }
 }

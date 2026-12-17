@@ -130,7 +130,7 @@ Kafka listeners and the jobs use as well.
 
 | Metric | Meaning |
 |---|---|
-| `reaction_observer_service_skipped_report_entries_total{reason}` | Entries, definitions or counts skipped, by reason |
+| `reaction_observer_service_skipped_report_entries_total{reason}` | Entries, definitions or counts skipped, by reason; once per report, a repetition does not count again |
 | `reaction_observer_service_unknown_reaction_counts_total` | Counts of unknown reactions, of both inputs |
 | `http_server_requests{uri="/ingestion-api/reaction-reports/{reportId}"}` | Requests by status, with their duration |
 

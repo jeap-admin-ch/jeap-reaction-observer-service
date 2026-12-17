@@ -2,11 +2,6 @@ package ch.admin.bit.jeap.reaction.observer.web.ingestion;
 
 import ch.admin.bit.jeap.reaction.observer.domain.ReportEntrySkipReason;
 import ch.admin.bit.jeap.reaction.observer.domain.models.Reaction;
-import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReactionReport;
-import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportDefinition;
-import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportEntry;
-import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportObservation;
-import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportTimeframe;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;

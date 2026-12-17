@@ -1,5 +1,7 @@
-package ch.admin.bit.jeap.reaction.observer.web;
+package ch.admin.bit.jeap.reaction.observer.web.ingestion;
 
+import ch.admin.bit.jeap.reaction.observer.web.HttpIngestionTestBase;
+import ch.admin.bit.jeap.reaction.observer.web.ExampleReports;
 import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;

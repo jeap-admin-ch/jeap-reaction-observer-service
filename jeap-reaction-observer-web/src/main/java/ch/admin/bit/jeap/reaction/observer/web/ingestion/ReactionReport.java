@@ -1,4 +1,4 @@
-package ch.admin.bit.jeap.reaction.observer.web.ingestionapi;
+package ch.admin.bit.jeap.reaction.observer.web.ingestion;
 
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;

@@ -1,5 +1,7 @@
-package ch.admin.bit.jeap.reaction.observer.web;
+package ch.admin.bit.jeap.reaction.observer.web.ingestion;
 
+import ch.admin.bit.jeap.reaction.observer.web.HttpIngestionTestBase;
+import ch.admin.bit.jeap.reaction.observer.web.ExampleReports;
 import ch.admin.bit.jeap.reaction.observer.domain.ReactionObserverMetrics;
 import ch.admin.bit.jeap.reaction.observer.domain.ReportEntrySkipReason;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,10 @@ import java.util.concurrent.TimeUnit;
 
 import static ch.admin.bit.jeap.reaction.observer.web.ExampleReports.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -92,6 +98,30 @@ class ReactionReportIngestionIT extends HttpIngestionTestBase {
         assertThat(reactionsWithId("event:JmeRosOrderShippedEvent#valid")).isOne();
         assertThat(countedOfReport(reportId(INVALID_NEXT_TO_VALID))).isEqualTo(6);
         verify(metrics).reportEntriesSkipped(ReportEntrySkipReason.INVALID_COUNT, 1);
+    }
+
+    @Test
+    void repetitionOfAReportWithSkippedEntries_doesNotCountThemAgain() throws Exception {
+        reportExample(INVALID_NEXT_TO_VALID).andExpect(status().isNoContent());
+        reportExample(INVALID_NEXT_TO_VALID).andExpect(status().isNoContent());
+
+        verify(metrics, times(1)).reportEntriesSkipped(ReportEntrySkipReason.INVALID_COUNT, 1);
+
+        // Another report with the same entries is new and counts them
+        report(ExampleReports.load(INVALID_NEXT_TO_VALID), REPORT_ROLE).andExpect(status().isNoContent());
+
+        verify(metrics, times(2)).reportEntriesSkipped(ReportEntrySkipReason.INVALID_COUNT, 1);
+    }
+
+    @Test
+    void conflictingReportWithSkippedEntries_doesNotCountThem() throws Exception {
+        reportWithId(ExampleReports.reportId(FULL), ExampleReports.load(INVALID_NEXT_TO_VALID), REPORT_ROLE)
+                .andExpect(status().isNoContent());
+        reportWithId(ExampleReports.reportId(FULL), ExampleReports.load(VALID_DEFINITION_INVALID_COUNT), REPORT_ROLE)
+                .andExpect(status().isConflict());
+
+        verify(metrics).reportEntriesSkipped(ReportEntrySkipReason.INVALID_COUNT, 1);
+        verify(metrics, never()).reportEntriesSkipped(eq(ReportEntrySkipReason.VALUE_OUT_OF_RANGE), anyInt());
     }
 
     @Test

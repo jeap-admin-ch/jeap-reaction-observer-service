@@ -1,7 +1,10 @@
-package ch.admin.bit.jeap.reaction.observer.web;
+package ch.admin.bit.jeap.reaction.observer.web.ingestion;
 
+import ch.admin.bit.jeap.reaction.observer.web.HttpIngestionTestBase;
+import ch.admin.bit.jeap.reaction.observer.web.ExampleReports;
 import ch.admin.bit.jeap.reaction.observer.domain.ObservedReactionRepository;
-import ch.admin.bit.jeap.reaction.observer.web.ingestion.ReactionReportStore;
+import ch.admin.bit.jeap.reaction.observer.domain.ReactionObserverMetrics;
+import ch.admin.bit.jeap.reaction.observer.domain.ReportEntrySkipReason;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpHeaders;
@@ -22,7 +25,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -43,6 +50,9 @@ class ReactionReportAdmissionIT extends HttpIngestionTestBase {
 
     @MockitoSpyBean
     private ObservedReactionRepository observedReactionRepository;
+
+    @MockitoSpyBean
+    private ReactionObserverMetrics metrics;
 
     @Test
     void moreReportsThanAllowedAtATime_areAnsweredWith429AndRetryAfter() throws Exception {
@@ -105,6 +115,18 @@ class ReactionReportAdmissionIT extends HttpIngestionTestBase {
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.traceId").value(matchesPattern("[0-9a-f]{32}")));
+    }
+
+    @Test
+    void attemptThatIsRolledBack_doesNotCountItsSkippedEntries_andTheNextAttemptCountsThemOnce() throws Exception {
+        doThrow(new CannotAcquireLockException("deadlock detected")).doCallRealMethod()
+                .when(observedReactionRepository).saveAll(anyString(), anyList());
+
+        reportExample(INVALID_NEXT_TO_VALID).andExpect(status().isServiceUnavailable());
+        verify(metrics, never()).reportEntriesSkipped(any(), anyInt());
+
+        reportExample(INVALID_NEXT_TO_VALID).andExpect(status().isNoContent());
+        verify(metrics, times(1)).reportEntriesSkipped(ReportEntrySkipReason.INVALID_COUNT, 1);
     }
 
     @Test

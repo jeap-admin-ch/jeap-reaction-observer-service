@@ -1,6 +1,6 @@
 package ch.admin.bit.jeap.reaction.observer.web.ingestion;
 
-import ch.admin.bit.jeap.reaction.observer.web.api.TraceIds;
+import ch.admin.bit.jeap.reaction.observer.web.config.TraceIds;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.ServletSemanticAuthorization;
 import ch.admin.bit.jeap.security.resource.token.JeapAuthenticationToken;
 import jakarta.servlet.FilterChain;

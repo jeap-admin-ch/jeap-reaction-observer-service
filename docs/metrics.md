@@ -8,7 +8,7 @@ as Prometheus scrapes them.
 | Metric | Type | Meaning |
 |---|---|---|
 | `reaction_observer_service_unknown_reaction_counts_total` | counter | Counts of a `reactions-observed-event` or a [reaction report](reaction-reports.md) that were skipped because their reaction id has not been identified. The other counts of the event or report are saved. |
-| `reaction_observer_service_skipped_report_entries_total{reason}` | counter | Entries, or the definition or count of an entry, of a [reaction report](reaction-reports.md#what-is-stored) that were skipped because they break a rule: `invalid_definition`, `invalid_count` or `value_out_of_range`. The other entries of the report are saved. |
+| `reaction_observer_service_skipped_report_entries_total{reason}` | counter | Entries, or the definition or count of an entry, of a [reaction report](reaction-reports.md#what-is-stored) that were skipped because they break a rule: `invalid_definition`, `invalid_count` or `value_out_of_range`. The other entries of the report are saved. Counted once per report, when it is stored: a repetition, a conflicting report (`409`) and an attempt that is rolled back do not count. |
 | `reaction_observer_service_unparsable_interfaces_total{type}` | counter | Interfaces of a known observation type (`event`, `command`, `http_request`) whose FQN could not be parsed. They are shown as generic interfaces in the internal graph and are not in the API v1. Counted once per interface and instance, with the first refresh that has the interface in the graph, not on every graph refresh. |
 
 A rising `reaction_observer_service_unknown_reaction_counts_total` means counts arrive before the identification

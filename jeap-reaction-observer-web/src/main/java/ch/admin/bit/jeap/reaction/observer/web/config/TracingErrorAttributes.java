@@ -1,4 +1,4 @@
-package ch.admin.bit.jeap.reaction.observer.web.api;
+package ch.admin.bit.jeap.reaction.observer.web.config;
 
 import io.micrometer.tracing.Tracer;
 import org.springframework.beans.factory.ObjectProvider;

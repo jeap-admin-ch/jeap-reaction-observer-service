@@ -3,7 +3,7 @@ package ch.admin.bit.jeap.reaction.observer.web.ingestion;
 import ch.admin.bit.jeap.reaction.observer.domain.ObservedReactionRepository;
 import ch.admin.bit.jeap.reaction.observer.domain.ReactionReportRepository;
 import ch.admin.bit.jeap.reaction.observer.domain.ReactionRepository;
-import ch.admin.bit.jeap.reaction.observer.web.api.TraceIds;
+import ch.admin.bit.jeap.reaction.observer.web.config.TraceIds;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.ServletSemanticAuthorization;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
@@ -26,7 +26,7 @@ public class IngestionConfig {
     /** The collection of the reaction reports. */
     private static final String REACTION_REPORTS_PATH = INGESTION_API_PATH + "/reaction-reports";
     /** The path of one report, by its id. */
-    public static final String REACTION_REPORT_PATH = REACTION_REPORTS_PATH + "/{reportId}";
+    static final String REACTION_REPORT_PATH = REACTION_REPORTS_PATH + "/{reportId}";
 
     @Bean
     ReactionReportValidator reactionReportValidator() {

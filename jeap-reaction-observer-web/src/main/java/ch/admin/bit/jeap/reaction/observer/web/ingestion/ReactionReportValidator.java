@@ -7,11 +7,6 @@ import ch.admin.bit.jeap.reaction.observer.domain.models.Observation;
 import ch.admin.bit.jeap.reaction.observer.domain.models.ObservedReaction;
 import ch.admin.bit.jeap.reaction.observer.domain.models.Reaction;
 import ch.admin.bit.jeap.reaction.observer.domain.models.Timeframe;
-import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportDefinition;
-import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportObservation;
-import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReactionReport;
-import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportEntry;
-import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportTimeframe;
 
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.SerializationFeature;
@@ -42,7 +37,7 @@ import java.util.regex.Pattern;
  * The limits are those of the columns the values are stored in, and of the unique indexes on the interfaces and on
  * the component and reaction id of a reaction, which PostgreSQL limits to about 2700 bytes per entry.
  */
-public class ReactionReportValidator {
+class ReactionReportValidator {
 
     static final int SUPPORTED_SCHEMA_VERSION = 1;
     static final int MAX_NAME_LENGTH = 1024;
@@ -88,7 +83,7 @@ public class ReactionReportValidator {
      * @param reportId the report id of the path of the request
      * @throws InvalidReportException if the report id or the envelope is invalid
      */
-    public ValidatedReport validate(String reportId, ReactionReport report) {
+    ValidatedReport validate(String reportId, ReactionReport report) {
         UUID id = parseReportId(reportId);
         checkEnvelope(report);
         String system = Reaction.normalizeSystem(report.system());

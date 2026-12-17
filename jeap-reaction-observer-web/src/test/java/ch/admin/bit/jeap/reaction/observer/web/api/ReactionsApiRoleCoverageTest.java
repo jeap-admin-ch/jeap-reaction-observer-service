@@ -27,7 +27,7 @@ class ReactionsApiRoleCoverageTest {
 
     /** The read API and the ingestion API. */
     private static final List<String> API_PACKAGES = List.of("ch.admin.bit.jeap.reaction.observer.web.api",
-            "ch.admin.bit.jeap.reaction.observer.web.ingestionapi");
+            "ch.admin.bit.jeap.reaction.observer.web.ingestion");
     private static final Set<String> AUTHORIZATION_EXPRESSIONS = Set.of(
             "hasRole('reactions', 'read')",
             "hasRole('reactions', 'write')",

@@ -1,16 +1,7 @@
-package ch.admin.bit.jeap.reaction.observer.web.ingestionapi;
+package ch.admin.bit.jeap.reaction.observer.web.ingestion;
 
 import ch.admin.bit.jeap.reaction.observer.domain.ReactionObserverMetrics;
-import ch.admin.bit.jeap.reaction.observer.web.api.TraceIds;
-import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReactionReport;
-import ch.admin.bit.jeap.reaction.observer.web.ingestion.ConflictingReportException;
-import ch.admin.bit.jeap.reaction.observer.web.ingestion.IngestionConfig;
-import ch.admin.bit.jeap.reaction.observer.web.ingestion.IngestionProperties;
-import ch.admin.bit.jeap.reaction.observer.web.ingestion.InvalidReportException;
-import ch.admin.bit.jeap.reaction.observer.web.ingestion.ReactionReportStore;
-import ch.admin.bit.jeap.reaction.observer.web.ingestion.ReactionReportValidator;
-import ch.admin.bit.jeap.reaction.observer.web.ingestion.ReportTooLargeException;
-import ch.admin.bit.jeap.reaction.observer.web.ingestion.ValidatedReport;
+import ch.admin.bit.jeap.reaction.observer.web.config.TraceIds;
 import ch.admin.bit.jeap.security.resource.token.JeapAuthenticationToken;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -123,9 +114,12 @@ public class ReactionReportController {
             @PathVariable String reportId,
             @RequestBody ReactionReport report) {
         ValidatedReport validated = validator.validate(reportId, report);
-        store.store(validated);
-        validated.skipped().forEach(metrics::reportEntriesSkipped);
-        logSkipped(report, validated);
+        // Only a report stored now counts its skipped entries: a repetition counted them when it was stored, and a
+        // report that is refused or rolled back counts them when an attempt of it is stored
+        if (store.store(validated)) {
+            validated.skipped().forEach(metrics::reportEntriesSkipped);
+            logSkipped(report, validated);
+        }
         return ResponseEntity.noContent().build();
     }
 

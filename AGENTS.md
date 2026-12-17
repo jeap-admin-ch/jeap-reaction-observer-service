@@ -41,8 +41,7 @@ jeap-reaction-observer-web/                              # Spring Boot applicati
     SystemController.java                                # Known system names
     StatisticsController.java                            # Last observation date per component
     ManagementController.java                            # Manual aggregation trigger
-  src/main/java/ch/admin/bit/jeap/reaction/observer/web/ingestionapi/  # Ingestion API (/ingestion-api): reaction reports, DTOs
-  src/main/java/ch/admin/bit/jeap/reaction/observer/web/ingestion/  # Validation, admission filter and store of reports
+  src/main/java/ch/admin/bit/jeap/reaction/observer/web/ingestion/  # Ingestion API (/ingestion-api): controller, DTOs, validation, admission filter and store of reports
   src/test/resources/reaction-reports/examples/         # Example reports, copied by the reporter side of the library
   src/main/resources/
     reactionObserverDefaultProperties.properties         # Default service properties

@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Nothing is caught here: a technical error rolls the whole report back, the report id included, so that its
  * reporter does not consider it delivered and repeats it.
  */
-public class ReactionReportStore {
+class ReactionReportStore {
 
     private final ReactionReportRepository reactionReportRepository;
     private final ReactionRepository reactionRepository;
@@ -32,15 +32,14 @@ public class ReactionReportStore {
     }
 
     /**
+     * @return whether the report was new and is stored now; false for a repetition of a stored report
      * @throws ConflictingReportException if a report with the id of this one but other content is stored
      */
     @Transactional
-    public void store(ValidatedReport report) {
-        switch (reactionReportRepository.register(report.reportId(), report.component(), report.contentHash(),
+    boolean store(ValidatedReport report) {
+        return switch (reactionReportRepository.register(report.reportId(), report.component(), report.contentHash(),
                 report.receivedAt())) {
-            case REPETITION -> {
-                return;
-            }
+            case REPETITION -> false;
             case CONFLICT -> throw new ConflictingReportException(report.reportId());
             case NEW -> {
                 if (!report.definitions().isEmpty()) {
@@ -49,7 +48,8 @@ public class ReactionReportStore {
                 if (!report.counts().isEmpty()) {
                     observedReactionRepository.saveAll(report.idempotenceId(), report.counts());
                 }
+                yield true;
             }
-        }
+        };
     }
 }
