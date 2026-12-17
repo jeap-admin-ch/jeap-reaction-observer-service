@@ -18,7 +18,7 @@ import java.util.List;
         reaction-identified-event and reactions-observed-event. Fields this version does not know are ignored.""")
 public record ReactionReportV1(
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "1", example = "1", description = """
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", maximum = "1", example = "1", description = """
                 Version of this transport format, independent of the reaction model version and of the API \
                 version. A report of a version the service does not know is rejected as a whole.""")
         Integer schemaVersion,

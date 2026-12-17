@@ -5,10 +5,17 @@ import ch.admin.bit.jeap.reaction.observer.domain.ReportEntrySkipReason;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static ch.admin.bit.jeap.reaction.observer.web.ExampleReports.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -192,5 +199,36 @@ class ReactionReportIngestionIT extends HttpIngestionTestBase {
         report(body, REPORT_ROLE).andExpect(status().isContentTooLarge());
 
         assertThat(reactions()).isZero();
+    }
+
+    /**
+     * Two reporters - replicas of the same component - report the same new reaction at the same moment. Neither is
+     * refused, the reaction is stored once, and both counts are stored. The race itself is forced in
+     * {@code ReactionRepositoryImplConcurrencyTest}; here it is the answer the reporters get.
+     */
+    @Test
+    void concurrentReportsOfTheSameNewReaction_areBothStored() throws Exception {
+        String first = withNewReportId(FULL);
+        String second = withNewReportId(FULL);
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<Integer> a = executor.submit(() -> statusOf(first, start));
+            Future<Integer> b = executor.submit(() -> statusOf(second, start));
+
+            assertThat(List.of(a.get(30, TimeUnit.SECONDS), b.get(30, TimeUnit.SECONDS))).containsOnly(204);
+        }
+
+        assertThat(reactionsWithId(FULL_REACTION_ID)).isEqualTo(1);
+        assertThat(countRowsOfReport(reportIdOf(first))).isEqualTo(1);
+        assertThat(countRowsOfReport(reportIdOf(second))).isEqualTo(1);
+    }
+
+    private static String reportIdOf(String json) {
+        return JsonMapper.builder().build().readTree(json).get("reportId").asString();
+    }
+
+    private int statusOf(String json, CyclicBarrier start) throws Exception {
+        start.await(10, TimeUnit.SECONDS);
+        return report(json, REPORT_ROLE).andReturn().getResponse().getStatus();
     }
 }

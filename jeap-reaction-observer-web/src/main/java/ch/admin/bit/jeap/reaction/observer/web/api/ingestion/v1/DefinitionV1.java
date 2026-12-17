@@ -7,7 +7,9 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 /** The structure of a reaction: its trigger and its actions. */
-@Schema(name = "DefinitionV1", description = "The structure of a reaction: a trigger, actions, or both.")
+@Schema(name = "DefinitionV1", description = """
+        The structure of a reaction: a trigger, actions, or both. A definition that breaks a rule of its \
+        observations is skipped; the count of its entry is still stored if the reaction is known.""")
 public record DefinitionV1(
 
         @Schema(example = "2026-11-20T10:05:12.345+01:00", description = """

@@ -15,20 +15,21 @@ import java.util.Map;
         encoded as %3A.""")
 public record ObservationV1(
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 4096,
-                example = "http_request:jme-ros-partner-service POST /api/partners/{}/credit-reservations")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "http_request:jme-ros-partner-service POST /api/partners/{}/credit-reservations",
+                description = "The id of the observation, at most 4096 characters.")
         String id,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 1024, example = "http_request",
-                description = """
-                        The type of the observation: event, command, http_request or any other value. A type the \
-                        service does not know is stored as a generic interface.""")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, example = "http_request", description = """
+                        The type of the observation: event, command, http_request or any other value, at most 1024 \
+                        characters. A type the service does not know is stored as a generic interface.""")
         String type,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 1024,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "jme-ros-partner-service POST /api/partners/{}/credit-reservations", description = """
                         The name of the interface: the message type of an event or command, the component, method \
-                        and route of an HTTP operation.""")
+                        and route of an HTTP operation. At most 1024 characters, and type and FQN together at most \
+                        2400 bytes in UTF-8.""")
         String fqn,
 
         @Schema(description = """

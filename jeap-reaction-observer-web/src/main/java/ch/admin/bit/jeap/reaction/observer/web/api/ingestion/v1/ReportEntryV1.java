@@ -15,19 +15,20 @@ import io.swagger.v3.oas.annotations.media.Schema;
         is stored even if its count is invalid.""")
 public record ReportEntryV1(
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 2048, example = "event:JmeRosOrderSubmittedEvent#3f2a", description = """
-                The id of the reaction as the reporter computed it, with the same meaning as in the events. A count \
-                of a reaction the service does not know and that has no definition in the report is skipped.""")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, example = "event:JmeRosOrderSubmittedEvent#3f2a", description = """
+                The id of the reaction as the reporter computed it, with the same meaning as in the events. At most \
+                2048 characters, else the entry is skipped. A count of a reaction the service does not know and \
+                that has no definition in the report is skipped.""")
         String reactionId,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", maximum = "2147483647", example = "42",
-                description = "How often the reaction was observed in the interval.")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, example = "42", description = """
+                How often the reaction was observed in the interval: from 1 to 2147483647, else the count is \
+                skipped.""")
         Long count,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", maximum = "2147483647", example = "2",
-                description = """
-                        The reaction model version the reaction was observed under. Every version from 1 is \
-                        accepted, also one the service does not know yet.""")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, example = "2", description = """
+                The reaction model version the reaction was observed under. Every version from 1 to 2147483647 is \
+                accepted, also one the service does not know yet; with another value, the entry is skipped.""")
         Long reactionModelVersion,
 
         @Schema(description = """
