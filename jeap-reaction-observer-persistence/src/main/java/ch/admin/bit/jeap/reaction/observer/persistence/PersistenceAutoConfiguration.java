@@ -39,6 +39,11 @@ class PersistenceAutoConfiguration {
     }
 
     @Bean
+    ReactionReportRepositoryImpl reactionReportRepository(JdbcTemplate jdbcTemplate) {
+        return new ReactionReportRepositoryImpl(jdbcTemplate);
+    }
+
+    @Bean
     ObservedReactionsAggregatedRepositoryImpl observedReactionsAggregatedRepository(JdbcTemplate jdbcTemplate) {
         return new ObservedReactionsAggregatedRepositoryImpl(jdbcTemplate);
     }
