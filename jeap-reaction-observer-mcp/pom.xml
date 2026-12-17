@@ -38,6 +38,12 @@
             <artifactId>jeap-reaction-observer-web</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- The tests send the reaction events: the Kafka input is not part of the web module -->
+        <dependency>
+            <groupId>ch.admin.bit.jeap</groupId>
+            <artifactId>jeap-reaction-observer-kafka</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>ch.admin.bit.jeap</groupId>
             <artifactId>jeap-reaction-observer-service-test</artifactId>
@@ -80,4 +86,41 @@
         </dependency>
     </dependencies>
 
+    <build>
+        <plugins>
+            <!-- The MCP module runs without Kafka: the Kafka input is a module of its own (JEAP-7834) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>no-kafka-at-runtime</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <message>jeap-reaction-observer-mcp must not bring Kafka or jEAP Messaging at compile or runtime scope: the service has to run without them. Depend on jeap-reaction-observer-kafka with test scope instead.</message>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>org.apache.kafka:*:*:*:compile</exclude>
+                                        <exclude>org.apache.kafka:*:*:*:runtime</exclude>
+                                        <exclude>org.springframework.kafka:*:*:*:compile</exclude>
+                                        <exclude>org.springframework.kafka:*:*:*:runtime</exclude>
+                                        <exclude>io.confluent:*:*:*:compile</exclude>
+                                        <exclude>io.confluent:*:*:*:runtime</exclude>
+                                        <exclude>ch.admin.bit.jeap:jeap-messaging-*:*:*:compile</exclude>
+                                        <exclude>ch.admin.bit.jeap:jeap-messaging-*:*:*:runtime</exclude>
+                                        <exclude>ch.admin.bit.jeap:jeap-reaction-observer-kafka:*:*:compile</exclude>
+                                        <exclude>ch.admin.bit.jeap:jeap-reaction-observer-kafka:*:*:runtime</exclude>
+                                    </excludes>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>

@@ -13,6 +13,12 @@ import org.springframework.validation.annotation.Validated;
 @Slf4j
 public class ReactionObserverKafkaProperties {
 
+    /**
+     * Whether the service consumes the reaction events from Kafka. With {@code false}, it runs with the HTTP input
+     * only, and neither jEAP Messaging nor Kafka are started (see {@link KafkaInputAutoConfigurationFilter}).
+     */
+    boolean enabled = true;
+
     @NotEmpty
     String reactionIdentifiedTopic;
 

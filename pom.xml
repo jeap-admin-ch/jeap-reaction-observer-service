@@ -41,6 +41,7 @@
         <maven.javadoc.skip>false</maven.javadoc.skip>
         <java-json-canonicalization.version>1.1</java-json-canonicalization.version>
         <reaction-identified-event.version>2.1.0</reaction-identified-event.version>
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
         <reactions-observed-event.version>1.1.0</reactions-observed-event.version>
     </properties>
 

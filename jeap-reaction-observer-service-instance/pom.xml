@@ -23,6 +23,11 @@
             <groupId>ch.admin.bit.jeap</groupId>
             <artifactId>jeap-reaction-observer-web</artifactId>
         </dependency>
+        <!-- The Kafka input. Active by default; jeap.reaction.observer.service.kafka.enabled=false switches it off -->
+        <dependency>
+            <groupId>ch.admin.bit.jeap</groupId>
+            <artifactId>jeap-reaction-observer-kafka</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
