@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 public class TraceIds {
 
     /** The name of the property in an error answer. */
-    public static final String PROPERTY = "traceId";
+    static final String PROPERTY = "traceId";
 
     private final ObjectProvider<Tracer> tracer;
 

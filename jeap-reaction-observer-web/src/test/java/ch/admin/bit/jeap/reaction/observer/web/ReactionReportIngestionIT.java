@@ -177,6 +177,34 @@ class ReactionReportIngestionIT extends HttpIngestionTestBase {
         assertThat(countRowsOfReport(reportId)).isOne();
     }
 
+    /**
+     * The component and reaction id of a reaction share one entry of a unique index, which PostgreSQL limits to about
+     * 2700 bytes. An entry at the bound of the contract is stored; one past it is skipped instead of failing the
+     * whole report.
+     */
+    @Test
+    void reactionIdAtTheBoundOfTheUniqueIndex_isStored_andOnePastItIsSkipped() throws Exception {
+        String component = "c".repeat(1024);
+        String atTheBound = "r".repeat(2400 - 1024);
+        String report = """
+                {"schemaVersion": 1, "system": "jme", "component": "%s",
+                 "timeframe": {"start": "2026-11-20T10:05:00+01:00", "end": "2026-11-20T10:10:00+01:00"},
+                 "entries": [%s, %s]}""".formatted(component, entryWithTrigger(atTheBound), entryWithTrigger(atTheBound + "r"));
+
+        report(report, REPORT_ROLE).andExpect(status().isNoContent());
+
+        assertThat(reactionsWithId(atTheBound)).isOne();
+        assertThat(reactions()).isOne();
+        assertThat(count("select count(*) from observed_reaction")).isOne();
+        verify(metrics).reportEntriesSkipped(ReportEntrySkipReason.INVALID_COUNT, 1);
+    }
+
+    private static String entryWithTrigger(String reactionId) {
+        return """
+                {"reactionId": "%s", "count": 1, "reactionModelVersion": 2, "definition": {"trigger":
+                  {"id": "event:E", "type": "event", "fqn": "E", "props": {"topic": "t"}}}}""".formatted(reactionId);
+    }
+
     @Test
     void reportThatIsNotJsonOfTheExpectedTypes_isRejected() throws Exception {
         report("{\"schemaVersion\": 1, \"entries\": \"not a list\"}", REPORT_ROLE).andExpect(status().isBadRequest());

@@ -41,7 +41,7 @@ class ReactionReportAdmissionFilterTest {
 
     @Test
     void bodyWithoutContentLength_longerThanTheLimit_isAnswered413() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/reaction-reports/019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6071");
+        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/ingestion-api/reaction-reports/019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6071");
         request.setContent("x".repeat(500).getBytes(StandardCharsets.UTF_8));
         // As a chunked request: the length is not known before the body is read
         var chunked = new HttpServletRequestWrapper(request) {
@@ -64,7 +64,7 @@ class ReactionReportAdmissionFilterTest {
 
     @Test
     void bodyWithinTheLimit_isPassedOn() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/reaction-reports/019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6071");
+        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/ingestion-api/reaction-reports/019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6071");
         request.setContent("x".repeat(100).getBytes(StandardCharsets.UTF_8));
         MockHttpServletResponse response = new MockHttpServletResponse();
         byte[][] read = new byte[1][];
@@ -79,7 +79,7 @@ class ReactionReportAdmissionFilterTest {
     void withoutTheReportRole_isAnswered403_beforeTheBodyIsRead() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(JeapAuthenticationTestTokenBuilder.create()
                 .withUserRoles(SYSTEM + "_@reactions_#write").build());
-        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/reaction-reports/019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6071");
+        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/ingestion-api/reaction-reports/019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6071");
         request.setContent("{}".getBytes(StandardCharsets.UTF_8));
         MockHttpServletResponse response = new MockHttpServletResponse();
         boolean[] passedOn = {false};

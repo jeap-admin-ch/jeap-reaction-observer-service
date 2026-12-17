@@ -1,6 +1,6 @@
 # Example reaction reports
 
-One report per case of the contract of `PUT /api/reaction-reports/{reportId}`, used by the tests of the service
+One report per case of the contract of `PUT /ingestion-api/reaction-reports/{reportId}`, used by the tests of the service
 (`ReactionReportIngestionIT`, `ReactionReportContractIT`). Reporters copy them to check what they send against the
 same cases. Each file is named after its case.
 

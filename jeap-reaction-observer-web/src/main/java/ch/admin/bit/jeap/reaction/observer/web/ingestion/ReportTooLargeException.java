@@ -5,7 +5,7 @@ import java.io.IOException;
 /** The body of a report is larger than the configured limit: answered with {@code 413}. */
 public class ReportTooLargeException extends IOException {
 
-    public ReportTooLargeException(long maxBytes) {
+    ReportTooLargeException(long maxBytes) {
         super("The report is larger than " + maxBytes + " bytes");
     }
 

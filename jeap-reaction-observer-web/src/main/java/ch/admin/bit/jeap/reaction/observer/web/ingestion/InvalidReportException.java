@@ -6,7 +6,7 @@ package ch.admin.bit.jeap.reaction.observer.web.ingestion;
  */
 public class InvalidReportException extends RuntimeException {
 
-    public InvalidReportException(String message) {
+    InvalidReportException(String message) {
         super(message);
     }
 }

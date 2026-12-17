@@ -25,7 +25,7 @@ public record ValidatedReport(UUID reportId, String component, String contentHas
                               Map<ReportEntrySkipReason, Integer> skipped) {
 
     /** The prefix of the idempotence id of a report, which tells it apart from the id of an event. */
-    public static final String IDEMPOTENCE_ID_PREFIX = "http_";
+    private static final String IDEMPOTENCE_ID_PREFIX = "http_";
 
     /** The idempotence id of the counts, {@code http_<reportId>} with the report id in lower case. */
     public String idempotenceId() {

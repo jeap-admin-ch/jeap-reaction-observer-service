@@ -7,11 +7,11 @@ import ch.admin.bit.jeap.reaction.observer.domain.models.Observation;
 import ch.admin.bit.jeap.reaction.observer.domain.models.ObservedReaction;
 import ch.admin.bit.jeap.reaction.observer.domain.models.Reaction;
 import ch.admin.bit.jeap.reaction.observer.domain.models.Timeframe;
-import ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1.DefinitionV1;
-import ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1.ObservationV1;
-import ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1.ReactionReportV1;
-import ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1.ReportEntryV1;
-import ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1.TimeframeV1;
+import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportDefinition;
+import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportObservation;
+import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReactionReport;
+import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportEntry;
+import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReportTimeframe;
 
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.SerializationFeature;
@@ -39,8 +39,8 @@ import java.util.regex.Pattern;
  * invalid envelope rejects the report ({@link InvalidReportException}), an invalid entry only skips the entry or the
  * part of it concerned. The definition and the count of an entry are checked separately.
  * <p>
- * The limits are those of the columns the values are stored in, and of the unique index on the interfaces, which
- * PostgreSQL limits to about 2700 bytes per entry.
+ * The limits are those of the columns the values are stored in, and of the unique indexes on the interfaces and on
+ * the component and reaction id of a reaction, which PostgreSQL limits to about 2700 bytes per entry.
  */
 public class ReactionReportValidator {
 
@@ -53,6 +53,13 @@ public class ReactionReportValidator {
     static final int MAX_PROPERTY_LENGTH = 1024;
     /** Below the limit of PostgreSQL for an entry of the unique index on the type and FQN of an interface. */
     static final int MAX_INTERFACE_BYTES = 2400;
+    /**
+     * Below the limit of PostgreSQL for an entry of the unique index on the component and reaction id of a reaction.
+     * An entry past it would fail the whole report, so it is skipped.
+     */
+    static final int MAX_REACTION_KEY_BYTES = 2400;
+    /** Leaves at least 1376 bytes for a reaction id within {@link #MAX_REACTION_KEY_BYTES}. */
+    static final int MAX_COMPONENT_BYTES = 1024;
 
     static final int REPORT_ID_VERSION = 7;
     /** The variant of RFC 9562, as {@link UUID#variant()} numbers it. */
@@ -73,7 +80,7 @@ public class ReactionReportValidator {
 
     private final Clock clock;
 
-    public ReactionReportValidator(Clock clock) {
+    ReactionReportValidator(Clock clock) {
         this.clock = clock;
     }
 
@@ -81,11 +88,12 @@ public class ReactionReportValidator {
      * @param reportId the report id of the path of the request
      * @throws InvalidReportException if the report id or the envelope is invalid
      */
-    public ValidatedReport validate(String reportId, ReactionReportV1 report) {
+    public ValidatedReport validate(String reportId, ReactionReport report) {
         UUID id = parseReportId(reportId);
         checkEnvelope(report);
         String system = Reaction.normalizeSystem(report.system());
         String component = report.component();
+        int componentBytes = utf8Length(component);
         Timeframe timeframe = Timeframe.ofInstantsInDefaultTimezone(
                 report.timeframe().start().toInstant(), report.timeframe().end().toInstant());
         ZonedDateTime receivedAt = ZonedDateTime.now(clock.withZone(ZoneId.systemDefault()));
@@ -93,8 +101,13 @@ public class ReactionReportValidator {
         Map<ReportEntrySkipReason, Integer> skipped = new EnumMap<>(ReportEntrySkipReason.class);
         Map<String, Reaction> definitions = new LinkedHashMap<>();
         List<ObservedReaction> counts = new ArrayList<>();
-        for (ReportEntryV1 entry : report.entries()) {
+        for (ReportEntry entry : report.entries()) {
             if (entry == null || !isText(entry.reactionId(), MAX_REACTION_ID_LENGTH)) {
+                skip(skipped, ReportEntrySkipReason.INVALID_COUNT);
+                continue;
+            }
+            if (componentBytes + utf8Length(entry.reactionId()) > MAX_REACTION_KEY_BYTES) {
+                // Neither the definition nor the count can be stored under this reaction id
                 skip(skipped, ReportEntrySkipReason.INVALID_COUNT);
                 continue;
             }
@@ -140,7 +153,7 @@ public class ReactionReportValidator {
     }
 
     /** A SHA-256 of the report as the service read it; properties it does not know are not part of it. */
-    static String contentHash(ReactionReportV1 report) {
+    static String contentHash(ReactionReport report) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(CANONICAL_JSON.writeValueAsBytes(report));
             return HexFormat.of().formatHex(digest);
@@ -149,7 +162,7 @@ public class ReactionReportValidator {
         }
     }
 
-    private static void checkEnvelope(ReactionReportV1 report) {
+    private static void checkEnvelope(ReactionReport report) {
         if (report.schemaVersion() == null) {
             throw new InvalidReportException("schemaVersion is missing");
         }
@@ -160,10 +173,11 @@ public class ReactionReportValidator {
         if (!isText(report.system(), MAX_NAME_LENGTH)) {
             throw new InvalidReportException("system is missing, blank or longer than " + MAX_NAME_LENGTH);
         }
-        if (!isText(report.component(), MAX_NAME_LENGTH)) {
-            throw new InvalidReportException("component is missing, blank or longer than " + MAX_NAME_LENGTH);
+        if (!isText(report.component(), MAX_NAME_LENGTH) || utf8Length(report.component()) > MAX_COMPONENT_BYTES) {
+            throw new InvalidReportException("component is missing, blank or longer than %d characters or %d bytes in UTF-8"
+                    .formatted(MAX_NAME_LENGTH, MAX_COMPONENT_BYTES));
         }
-        TimeframeV1 timeframe = report.timeframe();
+        ReportTimeframe timeframe = report.timeframe();
         if (timeframe == null || timeframe.start() == null || timeframe.end() == null) {
             throw new InvalidReportException("timeframe with start and end is missing");
         }
@@ -177,8 +191,8 @@ public class ReactionReportValidator {
 
     /** The definition as a reaction, or null if it is invalid. */
     private static Reaction toReaction(String system, String component, String reactionId, int modelVersion,
-                                       DefinitionV1 definition, ZonedDateTime receivedAt) {
-        List<ObservationV1> actionsReported = definition.actions() == null ? List.of() : definition.actions();
+                                       ReportDefinition definition, ZonedDateTime receivedAt) {
+        List<ReportObservation> actionsReported = definition.actions() == null ? List.of() : definition.actions();
         if (definition.trigger() == null && actionsReported.isEmpty()) {
             return null;
         }
@@ -190,7 +204,7 @@ public class ReactionReportValidator {
             }
         }
         List<Observation> actions = new ArrayList<>();
-        for (ObservationV1 reported : actionsReported) {
+        for (ReportObservation reported : actionsReported) {
             Observation action = reported == null ? null : toObservation(reported);
             if (action == null) {
                 return null;
@@ -204,7 +218,7 @@ public class ReactionReportValidator {
     }
 
     /** The observation, or null if it is invalid. */
-    private static Observation toObservation(ObservationV1 observation) {
+    private static Observation toObservation(ReportObservation observation) {
         if (!isText(observation.id(), MAX_OBSERVATION_ID_LENGTH)
             || !isText(observation.type(), MAX_TYPE_LENGTH)
             || !isText(observation.fqn(), MAX_FQN_LENGTH)) {
@@ -234,6 +248,10 @@ public class ReactionReportValidator {
 
     private static boolean isText(String value, int maxLength) {
         return value != null && !value.isBlank() && value.length() <= maxLength;
+    }
+
+    private static int utf8Length(String value) {
+        return value.getBytes(StandardCharsets.UTF_8).length;
     }
 
     private static boolean isStorableInt(Long value, int min) {

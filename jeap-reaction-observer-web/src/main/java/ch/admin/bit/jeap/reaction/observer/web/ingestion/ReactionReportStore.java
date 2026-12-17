@@ -23,7 +23,7 @@ public class ReactionReportStore {
     private final ReactionRepository reactionRepository;
     private final ObservedReactionRepository observedReactionRepository;
 
-    public ReactionReportStore(ReactionReportRepository reactionReportRepository,
+    ReactionReportStore(ReactionReportRepository reactionReportRepository,
                                ReactionRepository reactionRepository,
                                ObservedReactionRepository observedReactionRepository) {
         this.reactionReportRepository = reactionReportRepository;

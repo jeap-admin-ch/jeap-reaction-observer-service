@@ -13,7 +13,10 @@ public enum ReportEntrySkipReason {
     /** The definition breaks a rule of the contract, e.g. an observation without id or a value that is too long. */
     INVALID_DEFINITION("invalid_definition"),
 
-    /** The entry cannot be stored as a count, e.g. because its reaction id is blank or too long. */
+    /**
+     * The entry cannot be stored, e.g. because its reaction id is blank or too long, also together with the component
+     * for the unique index on both.
+     */
     INVALID_COUNT("invalid_count"),
 
     /** The count or the reaction model version is outside the range the service stores. */

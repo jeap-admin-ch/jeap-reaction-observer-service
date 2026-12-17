@@ -19,10 +19,12 @@ import java.time.Clock;
 public class IngestionConfig {
 
     /**
-     * The collection of the reaction reports, without the context path of the service. Without a version until its
-     * first incompatible change, which gets {@code /api/reaction-reports/v2/{reportId}}.
+     * The root of the ingestion API, without the context path of the service: an API of its own for the services that
+     * report reactions, apart from the read API under {@code /api}.
      */
-    public static final String REACTION_REPORTS_PATH = "/api/reaction-reports";
+    public static final String INGESTION_API_PATH = "/ingestion-api";
+    /** The collection of the reaction reports. */
+    private static final String REACTION_REPORTS_PATH = INGESTION_API_PATH + "/reaction-reports";
     /** The path of one report, by its id. */
     public static final String REACTION_REPORT_PATH = REACTION_REPORTS_PATH + "/{reportId}";
 

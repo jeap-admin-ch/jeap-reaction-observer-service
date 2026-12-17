@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @Testcontainers
 public abstract class HttpIngestionTestBase {
 
-    public static final String REPORTS_PATH = "/api/reaction-reports";
+    public static final String REPORTS_PATH = "/ingestion-api/reaction-reports";
     public static final String REPORT_ROLE = "reactionobserver_@reactions_#report";
     public static final String READ_ROLE = "reactionobserver_@reactions_#read";
     public static final String WRITE_ROLE = "reactionobserver_@reactions_#write";

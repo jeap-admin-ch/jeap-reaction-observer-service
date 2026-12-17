@@ -1,4 +1,4 @@
-package ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1;
+package ch.admin.bit.jeap.reaction.observer.web.ingestionapi;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -8,12 +8,12 @@ import java.util.Map;
  * A trigger or an action of a reaction, as the reporter observed it. The service takes the id as it is and stores
  * the interface by its type and FQN.
  */
-@Schema(name = "ObservationV1", description = """
+@Schema(name = "ReportObservation", description = """
         A trigger or an action of a reaction. The id is computed by the reporter and stored as it is; the service \
         does not compute or normalize it again. The id of an observation is its type and FQN separated by a colon, \
         followed by a hash of its properties where it has some; in an http_request, the colons of the FQN are \
         encoded as %3A.""")
-public record ObservationV1(
+public record ReportObservation(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "http_request:jme-ros-partner-service POST /api/partners/{}/credit-reservations",

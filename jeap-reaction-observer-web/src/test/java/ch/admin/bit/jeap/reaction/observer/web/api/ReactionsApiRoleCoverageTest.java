@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -24,7 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class ReactionsApiRoleCoverageTest {
 
-    private static final String API_PACKAGE = "ch.admin.bit.jeap.reaction.observer.web.api";
+    /** The read API and the ingestion API. */
+    private static final List<String> API_PACKAGES = List.of("ch.admin.bit.jeap.reaction.observer.web.api",
+            "ch.admin.bit.jeap.reaction.observer.web.ingestionapi");
     private static final Set<String> AUTHORIZATION_EXPRESSIONS = Set.of(
             "hasRole('reactions', 'read')",
             "hasRole('reactions', 'write')",
@@ -48,7 +51,7 @@ class ReactionsApiRoleCoverageTest {
         }
 
         assertThat(unauthorized)
-                .describedAs("every handler under /api needs a semantic read/write/report @PreAuthorize role check")
+                .describedAs("every handler of an API needs a semantic read/write/report @PreAuthorize role check")
                 .isEmpty();
     }
 
@@ -64,8 +67,8 @@ class ReactionsApiRoleCoverageTest {
         scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
 
         Set<Class<?>> controllers = new java.util.LinkedHashSet<>();
-        scanner.findCandidateComponents(API_PACKAGE).forEach(candidate ->
-                controllers.add(resolve(candidate.getBeanClassName())));
+        API_PACKAGES.forEach(apiPackage -> scanner.findCandidateComponents(apiPackage).forEach(candidate ->
+                controllers.add(resolve(candidate.getBeanClassName()))));
         return controllers;
     }
 

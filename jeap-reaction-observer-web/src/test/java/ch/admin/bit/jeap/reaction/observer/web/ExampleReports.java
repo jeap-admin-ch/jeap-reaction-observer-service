@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * The example reports in {@code src/test/resources/ingestion/v1/examples}, one per case of the contract of the input.
+ * The example reports in {@code src/test/resources/reaction-reports/examples}, one per case of the contract of the input.
  * Reporters copy them, so they are read as they are and changed only by copies made here.
  * <p>
  * A report carries no id: the id is in the path, a UUID version 7 the reporter generates per closed interval.
@@ -56,7 +56,7 @@ public final class ExampleReports {
     }
 
     public static String load(String name) {
-        try (InputStream in = ExampleReports.class.getResourceAsStream("/ingestion/v1/examples/" + name)) {
+        try (InputStream in = ExampleReports.class.getResourceAsStream("/reaction-reports/examples/" + name)) {
             if (in == null) {
                 throw new IllegalArgumentException("No example report " + name);
             }

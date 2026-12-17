@@ -40,7 +40,7 @@ import java.util.concurrent.Semaphore;
  * is stored, so the limit protects the connection pool the API, the MCP tools, the jobs and the Kafka input share.
  */
 @Slf4j
-public class ReactionReportAdmissionFilter extends OncePerRequestFilter {
+class ReactionReportAdmissionFilter extends OncePerRequestFilter {
 
     static final String RESOURCE = "reactions";
     static final String REPORT_OPERATION = "report";
@@ -55,7 +55,7 @@ public class ReactionReportAdmissionFilter extends OncePerRequestFilter {
     private final TraceIds traceIds;
     private final Semaphore permits;
 
-    public ReactionReportAdmissionFilter(ServletSemanticAuthorization authorization, IngestionProperties properties,
+    ReactionReportAdmissionFilter(ServletSemanticAuthorization authorization, IngestionProperties properties,
                                          TraceIds traceIds) {
         this.authorization = authorization;
         this.properties = properties;

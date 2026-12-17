@@ -1,4 +1,4 @@
-package ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1;
+package ch.admin.bit.jeap.reaction.observer.web.ingestionapi;
 
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,16 +12,15 @@ import java.util.List;
  * Only an invalid envelope - the fields of this record - rejects the whole report. A field of an entry that breaks
  * a rule skips that entry or the part of it concerned, the others are stored.
  */
-@Schema(name = "ReactionReportV1", description = """
+@Schema(name = "ReactionReport", description = """
         A reaction report: the counts of the reactions a component observed in one closed interval, each with its \
         definition where the reporter still has to report it. The report carries the same information as the events \
         reaction-identified-event and reactions-observed-event. Fields this version does not know are ignored.""")
-public record ReactionReportV1(
+public record ReactionReport(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", maximum = "1", example = "1", description = """
                 Version of this format, independent of the reaction model version. It marks the format and \
-                guards it: a report of a version the service does not know is rejected as a whole with 400. An \
-                incompatible change of the format gets a path of its own, /api/reaction-reports/v2/{reportId}.""")
+                guards it: a report of a version the service does not know is rejected as a whole with 400.""")
         Integer schemaVersion,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 1024, example = "jme", description = """
@@ -30,14 +29,16 @@ public record ReactionReportV1(
         String system,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, maxLength = 1024, example = "jme-ros-order-service",
-                description = "The reporting component, like publisher.service of the events: its spring.application.name.")
+                description = """
+                The reporting component, like publisher.service of the events: its spring.application.name. At most \
+                1024 bytes in UTF-8.""")
         String component,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-        TimeframeV1 timeframe,
+        ReportTimeframe timeframe,
 
         @ArraySchema(arraySchema = @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = """
                 The counts of the interval. May be empty. A reaction counted under several reaction model \
                 versions has an entry for each of them."""))
-        List<ReportEntryV1> entries) {
+        List<ReportEntry> entries) {
 }

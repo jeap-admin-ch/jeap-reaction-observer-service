@@ -1,4 +1,4 @@
-package ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1;
+package ch.admin.bit.jeap.reaction.observer.web.ingestionapi;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -8,16 +8,17 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * The numbers are read as {@code long}, so that a value out of the range the service stores skips the entry
  * instead of failing the whole report.
  */
-@Schema(name = "ReportEntryV1", description = """
+@Schema(name = "ReportEntry", description = """
         How often a reaction was observed in the interval, under one reaction model version. An entry that breaks a \
         rule is skipped, the other entries of the report are stored. The definition and the count are checked \
         separately: a count of a known reaction is stored even if its definition is invalid, and a valid definition \
         is stored even if its count is invalid.""")
-public record ReportEntryV1(
+public record ReportEntry(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, example = "event:JmeRosOrderSubmittedEvent#3f2a", description = """
                 The id of the reaction as the reporter computed it, with the same meaning as in the events. At most \
-                2048 characters, else the entry is skipped. A count of a reaction the service does not know and \
+                2048 characters, and together with the component at most 2400 bytes in UTF-8, else the entry is \
+                skipped. A count of a reaction the service does not know and \
                 that has no definition in the report is skipped.""")
         String reactionId,
 
@@ -35,5 +36,5 @@ public record ReportEntryV1(
                 The definition of the reaction, if the reporter has not reported it yet or reports it again. A \
                 known reaction keeps its structure and identification timestamp; only its reaction model version \
                 is updated.""")
-        DefinitionV1 definition) {
+        ReportDefinition definition) {
 }

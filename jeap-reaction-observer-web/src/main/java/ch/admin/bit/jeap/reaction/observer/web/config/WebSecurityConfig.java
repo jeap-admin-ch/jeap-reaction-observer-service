@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.reaction.observer.web.config;
 
+import ch.admin.bit.jeap.reaction.observer.web.ingestion.IngestionConfig;
 import ch.admin.bit.jeap.security.resource.validation.JeapJwtDecoderFactory;
 import ch.admin.bit.jeap.security.resource.token.AuthoritiesResolver;
 import ch.admin.bit.jeap.security.resource.token.JeapAuthenticationConverter;
@@ -63,6 +64,28 @@ public class WebSecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         // Method security checks each authenticated caller's semantic role.
                         .anyRequest().authenticated());
+
+        configureBearerTokens(http, jwtDecoderFactory, authoritiesResolver);
+
+        return http.build();
+    }
+
+    /**
+     * The chain of the ingestion API, apart from the read API's: the services that report have a role of their own,
+     * {@code report}, and nothing in this chain changes with the read API. Stateless with bearer tokens, as the API's
+     * chain; the role is checked by the admission filter and on the handler.
+     */
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE + 12)
+    SecurityFilterChain ingestionApiSecurityFilterChain(HttpSecurity http,
+                                                        ObjectProvider<JeapJwtDecoderFactory> jwtDecoderFactory,
+                                                        ObjectProvider<AuthoritiesResolver> authoritiesResolver)
+            throws Exception {
+        http
+                .securityMatcher(IngestionConfig.INGESTION_API_PATH + "/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated());
 
         configureBearerTokens(http, jwtDecoderFactory, authoritiesResolver);
 

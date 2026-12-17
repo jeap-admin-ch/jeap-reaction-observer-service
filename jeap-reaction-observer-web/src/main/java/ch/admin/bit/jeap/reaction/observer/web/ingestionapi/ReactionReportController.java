@@ -1,8 +1,8 @@
-package ch.admin.bit.jeap.reaction.observer.web.api.ingestion;
+package ch.admin.bit.jeap.reaction.observer.web.ingestionapi;
 
 import ch.admin.bit.jeap.reaction.observer.domain.ReactionObserverMetrics;
 import ch.admin.bit.jeap.reaction.observer.web.api.TraceIds;
-import ch.admin.bit.jeap.reaction.observer.web.api.ingestion.v1.ReactionReportV1;
+import ch.admin.bit.jeap.reaction.observer.web.ingestionapi.ReactionReport;
 import ch.admin.bit.jeap.reaction.observer.web.ingestion.ConflictingReportException;
 import ch.admin.bit.jeap.reaction.observer.web.ingestion.IngestionConfig;
 import ch.admin.bit.jeap.reaction.observer.web.ingestion.IngestionProperties;
@@ -49,7 +49,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @RestController
 @Slf4j
-@Tag(name = "Ingestion", description = "Reports of reactions over HTTP")
+@Tag(name = "Reaction reports", description = "Reports of reactions over HTTP")
 @SecurityRequirement(name = "OIDC")
 public class ReactionReportController {
 
@@ -121,7 +121,7 @@ public class ReactionReportController {
                     schema = @Schema(type = "string", format = "uuid", pattern = REPORT_ID_PATTERN),
                     example = "019ab3c4-5d6e-7f80-9a1b-2c3d4e5f6071")
             @PathVariable String reportId,
-            @RequestBody ReactionReportV1 report) {
+            @RequestBody ReactionReport report) {
         ValidatedReport validated = validator.validate(reportId, report);
         store.store(validated);
         validated.skipped().forEach(metrics::reportEntriesSkipped);
@@ -166,7 +166,7 @@ public class ReactionReportController {
                 .body(traceIds.problem(status, detail));
     }
 
-    private void logSkipped(ReactionReportV1 report, ValidatedReport validated) {
+    private void logSkipped(ReactionReport report, ValidatedReport validated) {
         int skipped = validated.skippedTotal();
         if (skipped == 0) {
             return;

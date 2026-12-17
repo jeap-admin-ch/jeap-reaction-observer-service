@@ -17,11 +17,11 @@ import java.util.Map;
  * attributes without the other components.
  */
 @Component
-public class TracingErrorAttributes extends DefaultErrorAttributes {
+class TracingErrorAttributes extends DefaultErrorAttributes {
 
     private final TraceIds traceIds;
 
-    public TracingErrorAttributes(ObjectProvider<Tracer> tracer) {
+    TracingErrorAttributes(ObjectProvider<Tracer> tracer) {
         this.traceIds = new TraceIds(tracer);
     }
 
