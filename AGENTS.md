@@ -41,9 +41,9 @@ jeap-reaction-observer-web/                              # Spring Boot applicati
     SystemController.java                                # Known system names
     StatisticsController.java                            # Last observation date per component
     ManagementController.java                            # Manual aggregation trigger
-    ingestion/ReactionReportController.java              # HTTP input of reaction reports (DTOs in ingestion/v1)
+  src/main/java/ch/admin/bit/jeap/reaction/observer/web/ingestionapi/  # Ingestion API (/ingestion-api): reaction reports, DTOs
   src/main/java/ch/admin/bit/jeap/reaction/observer/web/ingestion/  # Validation, admission filter and store of reports
-  src/test/resources/ingestion/v1/examples/              # Example reports, copied by the reporter side of the library
+  src/test/resources/reaction-reports/examples/         # Example reports, copied by the reporter side of the library
   src/main/resources/
     reactionObserverDefaultProperties.properties         # Default service properties
     application-localtest.yml                            # Local profile using Postgres + Kafka from docker-compose
@@ -80,7 +80,9 @@ Docker/ and root files: docker/docker-compose.yml, Jenkinsfile, CHANGELOG.md, pu
 - REST API security uses OAuth2 bearer tokens with semantic roles `<system-name>_@reactions_#read`, `..._#write` and `..._#report` (HTTP input); Basic Auth is not supported.
 - The web and MCP modules must not depend on Kafka or jEAP Messaging at compile or runtime scope (enforcer rule);
   the Kafka module is test scope there and brought in by `jeap-reaction-observer-service-instance`.
-- The OpenAPI of the HTTP input is code-first (group `reaction-observer-service-reaction-reports`);
+- The service has two APIs, one per kind of consumer: the read API under `/api` and the ingestion API under
+  `/ingestion-api`, each with its own security filter chain and OpenAPI group. Keep them apart.
+- The OpenAPI of the ingestion API is code-first (group `reaction-observer-service-ingestion-api`);
   `ReactionReportContractIT` checks the example reports against it.
 - Database changes are Flyway migrations only — add new `V*__*.sql` files under `db/migration/common`, never edit applied migrations.
 

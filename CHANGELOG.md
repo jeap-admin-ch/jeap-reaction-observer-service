@@ -13,13 +13,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   module directly has to add it to keep the Kafka input.
 
 ### Added
-- Reports over HTTP: `PUT /api/reaction-reports/{reportId}` accepts reaction reports of services without jEAP
-  Messaging, with a UUID version 7 as report id, the role `<system-name>_@reactions_#report` and the Springdoc group
-  `reaction-observer-service-reaction-reports` (see [Reaction reports over HTTP](docs/reaction-reports.md)). A
+- Ingestion API, an API of its own for reporting services: `PUT /ingestion-api/reaction-reports/{reportId}` accepts
+  reaction reports of services without jEAP Messaging, with a UUID version 7 as report id and the role
+  `<system-name>_@reactions_#report`, documented in the Springdoc group `reaction-observer-service-ingestion-api`
+  (see [Reaction reports over HTTP](docs/reaction-reports.md)). A
   repetition is counted once, also while its first attempt is being stored; another report under the same id is
   answered `409`.
 - Table `reaction_report` with the ids of the received reports, deleted by the housekeeping of the observed reactions.
 - The error answers of the service carry the trace id of the request in the property `traceId`.
+- An entry of a report whose component and reaction id together exceed 2400 bytes in UTF-8, the limit of their unique
+  index, is skipped (`invalid_count`) instead of failing the report; a component of more than 1024 bytes is
+  answered `400`.
 - Properties `jeap.reaction.observer.service.ingestion.max-report-size` (`8MB`), `max-concurrent-reports` (`8`) and
   `retry-after` (`5s`).
 - Operation without Kafka: `jeap.reaction.observer.service.kafka.enabled=false` starts neither jEAP Messaging nor

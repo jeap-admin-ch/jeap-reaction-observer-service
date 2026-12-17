@@ -67,7 +67,7 @@ Notable verified behaviours from tests include:
   `WithoutKafkaWithMessagingConfigurationIT`). The build fails if Kafka comes onto the compile or runtime
   classpath of the web or MCP module (`maven-enforcer-plugin`)
 
-The example reports are in `jeap-reaction-observer-web/src/test/resources/ingestion/v1/examples`, with a README
+The example reports are in `jeap-reaction-observer-web/src/test/resources/reaction-reports/examples`, with a README
 of their cases. The reporter side of the jEAP Reaction Observer library tests against a copy of them.
 
 ## Downstream tests that replace `GraphHolder`
@@ -113,7 +113,7 @@ Then start `ReactionObserverApplication` with the profile `localtest` and
 Then send an example report with a token that has the role `jeap_@reactions_#report` and a new UUID version 7 as
 report id, for example through Swagger UI or with `curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type:
 application/json" --data @<example>.json
-http://localhost:8080/jeap-reaction-observer/api/reaction-reports/<reportId>`.
+http://localhost:8080/jeap-reaction-observer/ingestion-api/reaction-reports/<reportId>`.
 
 ## Useful commands
 

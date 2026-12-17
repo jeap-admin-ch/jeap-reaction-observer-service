@@ -5,16 +5,20 @@ information as `reaction-identified-event` and `reactions-observed-event`: the c
 with the definition of its reaction where the reporter still has to report it. Reports and events are stored the
 same way (see [Architecture](architecture.md#write-path)).
 
+The reports go to the **ingestion API**, an API of its own under `/ingestion-api`, apart from the read API under
+`/api` (see [REST API](rest-api.md)): its consumers are the reporting services, which need nothing of the read API,
+and it has its own role, security filter chain, admission, error format and OpenAPI document.
+
 ## Endpoint
 
 | Item | Value |
 |---|---|
-| Method and path | `PUT /api/reaction-reports/{reportId}`, under the servlet context path |
+| Method and path | `PUT /ingestion-api/reaction-reports/{reportId}`, under the servlet context path |
 | Content type | `application/json` |
 | Authentication | OAuth2 bearer token |
 | Role | `<system-name>_@reactions_#report`; `read` and `write` do not allow reporting |
-| OpenAPI document | Springdoc group `reaction-observer-service-reaction-reports`, version `1.0.0`, generated from the code |
-| Example payloads | `jeap-reaction-observer-web/src/test/resources/ingestion/v1/examples`, with a README of their cases; they carry no report id |
+| OpenAPI document | Springdoc group `reaction-observer-service-ingestion-api`, version `1.0.0`, generated from the code |
+| Example payloads | `jeap-reaction-observer-web/src/test/resources/reaction-reports/examples`, with a README of their cases; they carry no report id |
 
 The OpenAPI document is the contract. A report that is valid against its schema is never answered with `400`. The
 value ranges and lengths of the entries are in the descriptions of the fields, not in the schema, because an entry
@@ -37,7 +41,7 @@ The time embedded in the id is not checked. The id is stored in lower case: an i
 |---|---|---|---|
 | `schemaVersion` | yes | `1` | `400` |
 | `system` | yes | not blank, at most 1024 characters; stored in lower case | `400` |
-| `component` | yes | not blank, at most 1024 characters | `400` |
+| `component` | yes | not blank, at most 1024 characters and 1024 bytes in UTF-8 | `400` |
 | `timeframe.start`, `timeframe.end` | yes | timestamps with an offset, `start` not after `end` | `400` |
 | `entries` | yes | an array, may be empty | `400` |
 
@@ -47,7 +51,7 @@ Fields the service does not know are ignored.
 
 | Field | Required | Rule | When broken |
 |---|---|---|---|
-| `reactionId` | yes | not blank, at most 2048 characters | entry skipped (`invalid_count`) |
+| `reactionId` | yes | not blank, at most 2048 characters; with the component at most 2400 bytes in UTF-8, the limit of the unique index on both | entry skipped (`invalid_count`) |
 | `reactionModelVersion` | yes | 1 to 2147483647 | entry skipped (`value_out_of_range`) |
 | `count` | yes | 1 to 2147483647 | count skipped (`value_out_of_range`), the definition is still stored |
 | `definition` | no | see below | definition skipped (`invalid_definition`), the count is still stored if the reaction is known |
@@ -104,9 +108,7 @@ request in the property `traceId` where the service traces requests. There is no
 
 ## Versioning
 
-The path has no version until the first incompatible change of the contract, which gets a path of its own,
-`/api/reaction-reports/v2/{reportId}`, next to the first one. Compatible changes, such as a new optional field, keep
-the path.
+The path has no version. The contract evolves compatibly, e.g. with a new optional field.
 
 `schemaVersion` does not select a version. It marks the format of the body and guards it: a service that does not
 know the version of a report rejects it with `400` rather than storing what it misreads.
@@ -130,7 +132,7 @@ Kafka listeners and the jobs use as well.
 |---|---|
 | `reaction_observer_service_skipped_report_entries_total{reason}` | Entries, definitions or counts skipped, by reason |
 | `reaction_observer_service_unknown_reaction_counts_total` | Counts of unknown reactions, of both inputs |
-| `http_server_requests{uri="/api/reaction-reports/{reportId}"}` | Requests by status, with their duration |
+| `http_server_requests{uri="/ingestion-api/reaction-reports/{reportId}"}` | Requests by status, with their duration |
 
 A report with skipped entries is logged as a warning, at most once a minute, with the component and the client id
 of the token. See [Metrics](metrics.md).

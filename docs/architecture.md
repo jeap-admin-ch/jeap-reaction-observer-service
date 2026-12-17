@@ -19,7 +19,7 @@ applicationplatform-reaction-identified"]
     Producer -->|reactions-observed-event v1| TopicB["Kafka topic
 applicationplatform-reactions-observed"]
     Reporter["Producer microservices
-without jEAP Messaging"] -->|"PUT /api/reaction-reports/{reportId}"| Service
+without jEAP Messaging"] -->|"PUT /ingestion-api/reaction-reports/{reportId}"| Service
     TopicA --> Service["jEAP Reaction Observer Service"]
     TopicB --> Service
     Service -->|persist identified reactions| Db[(PostgreSQL)]
