@@ -7,9 +7,27 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [15.0.0] - 2026-12-18
 
+### Breaking changes
+- `jeap-reaction-observer-web` no longer depends on `jeap-reaction-observer-kafka`, and neither does
+  `jeap-reaction-observer-mcp`. `jeap-reaction-observer-service-instance` adds it; an instance that builds on the web
+  module directly has to add it to keep the Kafka input.
+
 ### Added
 - Reports over HTTP: `POST /api/ingestion/v1/reaction-reports` accepts reaction reports of services without jEAP
-  Messaging (see [Reaction reports over HTTP](docs/reaction-reports.md)).
+  Messaging, with the role `<system-name>_@reactions_#report` and the Springdoc group
+  `reaction-observer-service-ingestion-v1` (see [Reaction reports over HTTP](docs/reaction-reports.md)).
+- Properties `jeap.reaction.observer.service.ingestion.max-report-size` (`8MB`), `max-concurrent-reports` (`8`) and
+  `retry-after` (`5s`).
+- Operation without Kafka: `jeap.reaction.observer.service.kafka.enabled=false` starts neither jEAP Messaging nor
+  Kafka and needs no topics (see [Configuration](docs/configuration.md#inputs)).
+- Metric `reaction_observer_service_skipped_report_entries_total{reason}`.
+
+### Changed
+- A concurrent first identification of a reaction no longer fails: exactly one reaction is created, and the other
+  identifications update its reaction model version. Over Kafka, such events no longer end up in the error handling.
+- The default `spring.datasource.hikari.maximum-pool-size` is 30 instead of 20; allow for it in `max_connections`.
+- Internal: `ReactionRepository.saveAll`, `Reaction.normalizeSystem`, `ReactionObserverMetrics.reportEntriesSkipped`
+  and new constructor arguments of `ReactionRepositoryImpl`.
 
 ## [14.2.0] - 2026-12-18
 

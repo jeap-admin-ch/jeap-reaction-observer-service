@@ -54,6 +54,21 @@ Notable verified behaviours from tests include:
 - a further identification of a known reaction only replaces its reaction model version, and concurrent first
   identifications create exactly one reaction
 - counts of unknown reaction ids are skipped and counted, and the other counts of the event are saved
+- every example report is stored or rejected as its case says, a repeated report is counted once, entries that
+  break a rule are skipped and counted, and the role, the size limit, the admission limit, transient database
+  errors and rollbacks are answered as documented (`ReactionReportIngestionIT`, `ReactionReportAdmissionIT`)
+- the example reports the service stores are valid against its generated OpenAPI document, and those it rejects
+  are not (`ReactionReportContractIT`)
+- the same reactions reported as events and over HTTP are stored with the same reactions, interfaces, counts and
+  observation date (`HttpEventEquivalenceIT`)
+- with `jeap.reaction.observer.service.kafka.enabled=false`, the service starts without any configuration of jEAP
+  Messaging, and also with one pointing at an unreachable broker: no Kafka bean, client thread or health
+  component exists, and reported reactions are aggregated and served by the APIs (`WithoutKafkaIT`,
+  `WithoutKafkaWithMessagingConfigurationIT`). The build fails if Kafka comes onto the compile or runtime
+  classpath of the web or MCP module (`maven-enforcer-plugin`)
+
+The example reports are in `jeap-reaction-observer-web/src/test/resources/ingestion/v1/examples`, with a README
+of their cases. The reporter side of the jEAP Reaction Observer library tests against a copy of them.
 
 ## Downstream tests that replace `GraphHolder`
 
@@ -85,6 +100,20 @@ The matching Spring profile is `application-localtest.yml` in the web module. It
 authorization server the service requires - a local jEAP OAuth mock server on port 8180. The mock is needed
 when making requests with bearer tokens.
 
+To run the service without Kafka, start PostgreSQL only:
+
+```bash
+docker compose -f docker/docker-compose.yml up postgresql-db-local
+```
+
+Then start `ReactionObserverApplication` with the profile `localtest` and
+`jeap.reaction.observer.service.kafka.enabled=false`, for example with the environment variable
+`JEAP_REACTION_OBSERVER_SERVICE_KAFKA_ENABLED=false`. The Kafka settings of the profile are then ignored.
+
+Then post an example report with a token that has the role `jeap_@reactions_#report`, for example through Swagger
+UI or with `curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data
+@<example>.json http://localhost:8080/jeap-reaction-observer/api/ingestion/v1/reaction-reports`.
+
 ## Useful commands
 
 ```bash
@@ -107,3 +136,4 @@ A successful reactor test run used:
 - [Architecture](architecture.md)
 - [Configuration reference](configuration.md)
 - [REST API](rest-api.md)
+- [Reaction reports over HTTP](reaction-reports.md)

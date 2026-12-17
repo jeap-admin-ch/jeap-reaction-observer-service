@@ -18,6 +18,8 @@ using jeap-reaction-observer"] -->|reaction-identified-event v2| TopicA["Kafka t
 applicationplatform-reaction-identified"]
     Producer -->|reactions-observed-event v1| TopicB["Kafka topic
 applicationplatform-reactions-observed"]
+    Reporter["Producer microservices
+without jEAP Messaging"] -->|"POST /api/ingestion/v1/reaction-reports"| Service
     TopicA --> Service["jEAP Reaction Observer Service"]
     TopicB --> Service
     Service -->|persist identified reactions| Db[(PostgreSQL)]
@@ -27,15 +29,38 @@ applicationplatform-reactions-observed"]
 for example ArchRepo"]
 ```
 
+The service has two inputs that carry the same business data: the two events on Kafka and
+[reaction reports over HTTP](reaction-reports.md). Both store through the same domain and tables, so the aggregation,
+the graph, the lineage and the API do not know which input the data came by.
+
+### Operation modes
+
+One artifact runs in two modes, chosen with `jeap.reaction.observer.service.kafka.enabled`:
+
+```mermaid
+flowchart LR
+    Property{"jeap.reaction.observer.service.kafka.enabled"}
+    Property -->|"true or missing (default)"| WithKafka["Kafka listeners and jEAP Messaging
+plus the HTTP input"]
+    Property -->|false| WithoutKafka["HTTP input only:
+no broker, no schema registry,
+no Kafka health"]
+```
+
+jEAP Messaging has no switch of its own. With `false`, `KafkaInputAutoConfigurationFilter` of the Kafka module
+drops every auto-configuration of jEAP Messaging and of Spring Boot for Kafka, and the listeners are not created.
+The web and MCP modules do not depend on Kafka at all; `jeap-reaction-observer-service-instance` adds the Kafka
+module, and an instance that never uses Kafka may leave it out.
+
 ## Modules
 
 | Module | Responsibility |
 |---|---|
 | `jeap-reaction-observer-domain` | Domain model, repository interfaces, graph filtering, graph building, aggregation service |
-| `jeap-reaction-observer-kafka` | Kafka listeners that transform incoming Avro events into domain objects |
+| `jeap-reaction-observer-kafka` | Kafka listeners that transform incoming Avro events into domain objects; optional, see [Operation modes](#operation-modes) |
 | `jeap-reaction-observer-micrometer` | The metrics the domain defines, as Micrometer counters on the registry of the application |
 | `jeap-reaction-observer-persistence` | JPA entities, JDBC/JPA repository implementations, Flyway migrations |
-| `jeap-reaction-observer-web` | Spring Boot application, HTTP API, in-memory graph snapshot, scheduling, security, OpenAPI |
+| `jeap-reaction-observer-web` | Spring Boot application, HTTP API, input of reaction reports, in-memory graph snapshot, scheduling, security, OpenAPI |
 | `jeap-reaction-observer-mcp` | Optional MCP server: tools for AI agents over the graph and the counts (see [MCP server](mcp.md)) |
 | `jeap-reaction-observer-service-test` | Shared event builders and test model objects for integration tests and consumers |
 | `jeap-reaction-observer-service-instance` | POM-only packaging module for downstream service instances |
@@ -47,6 +72,11 @@ events, the configuration properties, the metrics, the builders of `jeap-reactio
 domain types they hand out, and what [Testing](testing.md) describes for the tests of a service instance.
 
 ## Write path
+
+The write path is described below for the events. A [reaction report](reaction-reports.md) carries the same
+information - the counts of an interval, each with the definition of its reaction where the reporter still has to
+report it - and `ReactionReportStore` stores the definitions and then the counts of a report in one transaction,
+through the same repositories.
 
 ### Reaction definitions
 
@@ -78,10 +108,11 @@ stored. Processing such an event again does not help, its emitter has to be corr
 such a version; the check is there because the service takes the reaction model version of a count as evidence for
 what the emitter observed (see [Lineage and status](#lineage-and-status)).
 
-When a reaction is identified for the first time concurrently, exactly one reaction is created and the other events
-fail when their transaction commits, so they end up in the error handling. Processing such an event again finds the
-reaction. Over Kafka this is rare, as the reaction id is the message key and the identifications of a reaction are
-processed one after the other.
+When a reaction is identified for the first time concurrently, exactly one reaction is created and none of the
+identifications fails: since 15.0, a reaction is inserted with `ON CONFLICT DO NOTHING`, and an identification that
+finds the reaction created in the meantime only updates its reaction model version. The reactions of one
+transaction are processed in a fixed order, by component and reaction id, and their interfaces by type and FQN, so
+that two reports with the same new reactions do not deadlock.
 
 ### Observed counts
 
@@ -103,7 +134,8 @@ actions. An event that reports a reaction model version below 1 is rejected as a
 [reaction definitions](#reaction-definitions): none of its counts is stored.
 
 Persistence is idempotent per event idempotence id: `ObservedReactionRepositoryImpl` saves a batch only if no row with the
-same idempotence id exists yet.
+same idempotence id exists yet, and checks that before it looks up any reaction. The counts of a reaction report have
+the idempotence id `http_<reportId>`.
 
 A count of a reaction id that has not been identified is **skipped**, and the other counts of the event are saved.
 The skipped counts are logged and counted in `reaction_observer_service_unknown_reaction_counts_total` (see
@@ -422,5 +454,6 @@ decoded topic separately, so API v2 exposes `fqn` unchanged and `topic` next to 
 - [Getting started](getting-started.md)
 - [Configuration reference](configuration.md)
 - [REST API](rest-api.md)
+- [Reaction reports over HTTP](reaction-reports.md)
 - [MCP server](mcp.md)
 - Producer-side library docs: [jEAP Reaction Observer library](https://jeap-admin-ch.github.io/docs/building-blocks/libraries/jeap-reaction-observer/getting-started)

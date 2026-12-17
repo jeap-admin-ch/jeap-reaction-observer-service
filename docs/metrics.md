@@ -7,7 +7,8 @@ as Prometheus scrapes them.
 
 | Metric | Type | Meaning |
 |---|---|---|
-| `reaction_observer_service_unknown_reaction_counts_total` | counter | Counts of a `reactions-observed-event` that were skipped because their reaction id has not been identified. The other counts of the event are saved. |
+| `reaction_observer_service_unknown_reaction_counts_total` | counter | Counts of a `reactions-observed-event` or a [reaction report](reaction-reports.md) that were skipped because their reaction id has not been identified. The other counts of the event or report are saved. |
+| `reaction_observer_service_skipped_report_entries_total{reason}` | counter | Entries, or the definition or count of an entry, of a [reaction report](reaction-reports.md#what-is-stored) that were skipped because they break a rule: `invalid_definition`, `invalid_count` or `value_out_of_range`. The other entries of the report are saved. |
 | `reaction_observer_service_unparsable_interfaces_total{type}` | counter | Interfaces of a known observation type (`event`, `command`, `http_request`) whose FQN could not be parsed. They are shown as generic interfaces in the internal graph and are not in the API v1. Counted once per interface and instance, with the first refresh that has the interface in the graph, not on every graph refresh. |
 
 A rising `reaction_observer_service_unknown_reaction_counts_total` means counts arrive before the identification
@@ -15,7 +16,14 @@ of their reaction and are lost - see [Architecture](architecture.md#observed-cou
 briefly while a backlog is consumed after a deployment; a lasting rise points to reactions whose identification
 does not reach the service.
 
+A rising `reaction_observer_service_skipped_report_entries_total` points to a reporter that sends what it should not,
+for example a library version with a bug: the warning logged with it names the component and the client id of the
+token, at most once a minute.
+
 The warnings logged with these metrics name the component, the reaction ids, or the interface concerned.
+
+The requests of the HTTP input, with their status and duration, are in the standard metric `http_server_requests`
+with `uri="/api/ingestion/v1/reaction-reports"`.
 
 ## Timings
 

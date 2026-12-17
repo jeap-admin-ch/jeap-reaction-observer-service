@@ -7,8 +7,9 @@ For local infrastructure examples see [Testing and local development](testing.md
 
 | Property | Required | Default / example | Verified from |
 |---|---|---|---|
-| `jeap.reaction.observer.service.kafka.reaction-identified-topic` | yes | `applicationplatform-reaction-identified` in packaged defaults; `reaction-identified` in tests/local example | `ReactionObserverKafkaProperties`, `reactionObserverDefaultProperties.properties`, `application-localtest.yml` |
-| `jeap.reaction.observer.service.kafka.reactions-observed-topic` | yes | `applicationplatform-reactions-observed` in packaged defaults; `reactions-observed` in tests/local example | same as above |
+| `jeap.reaction.observer.service.kafka.enabled` | no | `true` | `KafkaInputAutoConfigurationFilter`, `ReactionObserverKafkaProperties` |
+| `jeap.reaction.observer.service.kafka.reaction-identified-topic` | yes, with Kafka | `applicationplatform-reaction-identified` in packaged defaults; `reaction-identified` in tests/local example | `ReactionObserverKafkaProperties`, `reactionObserverDefaultProperties.properties`, `application-localtest.yml` |
+| `jeap.reaction.observer.service.kafka.reactions-observed-topic` | yes, with Kafka | `applicationplatform-reactions-observed` in packaged defaults; `reactions-observed` in tests/local example | same as above |
 | `jeap.reaction.observer.service.statistics-period-in-days` | yes | `30` | `ReactionObserverProperties`, default properties |
 | `jeap.reaction.observer.service.data-aggregation-cron-expression` | yes | `0 0 1 * * *` | `ReactionObserverProperties`, default properties |
 | `jeap.reaction.observer.service.housekeeping-observed-reactions-cron-expression` | yes | `0 0 3 * * *` | `ReactionObserverProperties`, default properties |
@@ -16,6 +17,25 @@ For local infrastructure examples see [Testing and local development](testing.md
 | `jeap.reaction.observer.service.housekeeping-observed-reactions-max-deletions-per-run` | yes | `10000000` | `ReactionObserverProperties`, default properties |
 | `jeap.reaction.observer.service.housekeeping-aggregated-data-cron-expression` | yes | `0 0 5 * * *` | `ReactionObserverProperties`, default properties |
 | `jeap.reaction.observer.service.graph-refresh-cron-expression` | yes | `0 0 6 * * *` | `ScheduledTasksService`, default properties |
+| `jeap.reaction.observer.service.ingestion.max-report-size` | no | `8MB` | `IngestionProperties`, default properties |
+| `jeap.reaction.observer.service.ingestion.max-concurrent-reports` | no | `8` | same as above |
+| `jeap.reaction.observer.service.ingestion.retry-after` | no | `5s` | same as above |
+
+## Inputs
+
+The service takes reactions from two inputs: the events on Kafka and
+[reports over HTTP](reaction-reports.md). The HTTP input is always on. The Kafka input is on unless
+`jeap.reaction.observer.service.kafka.enabled` is `false`:
+
+- **With Kafka** (the default): the module `jeap-reaction-observer-kafka` has to be on the classpath, as
+  `jeap-reaction-observer-service-instance` puts it there. The topics and the configuration of jEAP Messaging
+  (`jeap.messaging.kafka.*`) are required.
+- **Without Kafka** (`false`): neither jEAP Messaging nor Kafka is started, even when the module is on the classpath.
+  No broker, schema registry, topics or `jeap.messaging.kafka.*` configuration is needed, and settings that are left
+  over are ignored. The health has no Kafka component. An instance may also leave the module out of its
+  dependencies, and then needs no property at all.
+
+The ingestion properties are described in [Reaction reports over HTTP](reaction-reports.md#limits-and-admission).
 
 ## API security
 
@@ -29,7 +49,8 @@ to start without them. They belong to the jEAP security starter:
 
 Both properties are checked at startup: the issuer lets the service validate tokens, and the system name
 activates semantic-role authorization. The API grants read access to
-`<system-name>_@reactions_#read` and aggregation access to `<system-name>_@reactions_#write`. No HTTP Basic
+`<system-name>_@reactions_#read`, aggregation access to `<system-name>_@reactions_#write` and the input of
+reports to `<system-name>_@reactions_#report`. No HTTP Basic
 users or password properties are required or supported.
 
 The role carries **no tenant part**; see [REST API](rest-api.md) for why, and for the CSRF behaviour of the
@@ -58,14 +79,14 @@ The web module also ships these operational defaults in `reactionObserverDefault
 | `spring.jpa.open-in-view` | `false` |
 | `spring.jpa.hibernate.ddl-auto` | `validate` |
 | `spring.datasource.type` | `com.zaxxer.hikari.HikariDataSource` |
-| `spring.datasource.hikari.maximum-pool-size` | `20` |
+| `spring.datasource.hikari.maximum-pool-size` | `30` |
 | `spring.flyway.enabled` | `true` |
 | `spring.flyway.locations` | `classpath:db/migration/common` |
 | `jeap.swagger.status` | `OPEN` |
 
 ## Local profile example
 
-`application-localtest.yml` shows one supported local setup:
+`application-localtest.yml` shows one supported local setup, with Kafka:
 
 - PostgreSQL on `jdbc:postgresql://localhost:5432/sample-db`
 - Kafka bootstrap server `http://localhost:9092`
@@ -74,6 +95,7 @@ The web module also ships these operational defaults in `reactionObserverDefault
 
 It also configures `jeap.messaging.kafka.system-name`, `monitor.prometheus.password`, and PostgreSQL driver details.
 Those settings come from the surrounding jEAP platform libraries rather than from this repository's own configuration classes.
+To run it without Kafka, see [Testing and local development](testing.md).
 
 ## Scheduling semantics
 
@@ -100,5 +122,6 @@ lock would leave every instance but the one that won it serving the graph it bui
 - [Getting started](getting-started.md)
 - [Architecture](architecture.md)
 - [REST API](rest-api.md)
+- [Reaction reports over HTTP](reaction-reports.md)
 - [MCP server](mcp.md)
 - [Testing and local development](testing.md)

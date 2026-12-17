@@ -6,8 +6,10 @@ context path, which defaults to `/jeap-reaction-observer`.
 ## Authentication and authorization
 
 The API accepts **OAuth2 bearer tokens only**. Each token must carry the semantic role
-`<system-name>_@reactions_#read` to access read endpoints or `<system-name>_@reactions_#write` to trigger
-aggregation. HTTP Basic credentials are not supported.
+`<system-name>_@reactions_#read` to access read endpoints, `<system-name>_@reactions_#write` to trigger
+aggregation, or `<system-name>_@reactions_#report` to [report reactions](reaction-reports.md). Each role allows
+its own endpoints only: `read` and `write` do not allow reporting, and `report` does not allow reading. HTTP Basic
+credentials are not supported.
 
 The authorization server issuer and system name are required; the service refuses to start without either.
 See [Configuration](configuration.md#api-security).
@@ -18,7 +20,7 @@ documents a landscape reads every system of it.
 
 The controller methods enforce those roles with jEAP semantic checks, for example
 `@PreAuthorize("hasRole('reactions', 'read')")`. `ReactionsApiRoleCoverageTest` fails the build if an API
-handler lacks one of the read/write checks.
+handler lacks one of the read/write/report checks.
 
 **No CSRF token is needed.** The API is stateless and authenticated per request, so its filter chain disables
 CSRF protection. It handles bearer tokens directly rather than leaving them to the starter's default chain,
@@ -46,13 +48,15 @@ which enables CSRF with a cookie repository.
 | `GET`  | `/api/systems/names`                    | read  | Returns all distinct non-null system names                                                                 |
 | `GET`  | `/api/statistics/last-observation-date` | read  | Returns the latest aggregated observation date per component                                               |
 | `GET`  | `/api/management/aggregate-data/{date}` | write | Triggers aggregation for the given `yyyy-mm-dd` date and returns a plain-text success/error message         |
+| `POST` | `/api/ingestion/v1/reaction-reports`    | report | Stores a reaction report, see [Reaction reports over HTTP](reaction-reports.md)                           |
 
 The graph endpoints exist in two versions. The paths without a version (`/api/graphs/**`) are the **API v1**, which
 is frozen: it keeps its format and shows messages only (see
 [Messages only in the API v1](#messages-only-in-the-api-v1)). The **API v2** (`/api/v2/graphs/**`) shows every kind of
 interface, see [API v2](#api-v2). The other endpoints (`/api/components/names`, `/api/systems/names`,
 `/api/statistics/last-observation-date`, `/api/management/**`) have no version and are a contract as well: they
-do not change with the version of the graph API.
+do not change with the version of the graph API. The input of reports has a version of its own
+(`/api/ingestion/v1/**`), and its OpenAPI document is the group `reaction-observer-service-ingestion-v1`.
 
 ## The indexes, and conditional requests
 
@@ -437,15 +441,16 @@ unknown), so two message nodes can have the same `interfaceType` and `fqn` and d
 
 ## OpenAPI
 
-`OpenApiConfig` registers two Springdoc groups and describes the API as bearer-token secured. The resources that
+`OpenApiConfig` registers three Springdoc groups and describes the API as bearer-token secured. The resources that
 require a role - of the API v1, the API v2 and those without a version - name the security scheme `OIDC`, which the
 jEAP swagger starter registers for the configured authorization server, so that Swagger UI can log in for them.
 If Swagger UI is enabled in the surrounding deployment, it reflects these groups:
 
 - `reaction-observer-service-api`: the API v1 and the endpoints without a version
 - `reaction-observer-service-api-v2`: the API v2
+- `reaction-observer-service-ingestion-v1`: the [input of reaction reports](reaction-reports.md)
 
-Each group has the version of its API, `1.0.0` and `2.0.0`.
+Each group has the version of its API, `1.0.0`, `2.0.0` and `1.0.0`.
 
 In the group of the v2, `nodeType`, `edgeType`, `interfaceType` and `status` are described as text with their
 known values in the description, not as enumerations. The fields that are `null` when they have no value are

@@ -6,7 +6,8 @@ and the [docs/](docs/) folder instead.
 ## Project
 
 jEAP Reaction Observer Service is a multi-module Maven library for building a reusable microservice that consumes
-reaction events from services using the jEAP Reaction Observer client library, persists identified reactions and
+reaction events (Kafka, optional) or reaction reports (HTTP) from services using the jEAP Reaction Observer client
+library, persists identified reactions and
 observed counts, aggregates recent observations into a graph-oriented read model, and exposes that model via a small
 REST API. Downstream projects can depend on `jeap-reaction-observer-service-instance` to package the service, while
 this repository contains the shared domain, Kafka ingestion, persistence, web/API, and test-support modules.
@@ -22,11 +23,12 @@ jeap-reaction-observer-domain/                           # Domain services and g
     models/                                              # Identified/observed reaction model
     models/graph/                                        # Graph nodes/edges served by the API
     *.java                                               # Repository interfaces, GraphExtractor, graph builder
-jeap-reaction-observer-kafka/                            # Kafka listeners for identified/observed events
+jeap-reaction-observer-kafka/                            # Kafka listeners for identified/observed events (optional input)
   src/main/java/ch/admin/bit/jeap/reaction/observer/kafka/
     ReactionIdentifiedEventListener.java                 # Persists reaction definitions from reaction-identified events
     ReactionsObservedEventListener.java                  # Persists observed counts from reactions-observed events
-    ReactionObserverKafkaProperties.java                 # Topic configuration binding
+    ReactionObserverKafkaProperties.java                 # Topic configuration binding, kafka.enabled
+    KafkaInputAutoConfigurationFilter.java               # Drops jEAP Messaging/Kafka auto-configs when kafka.enabled=false
 jeap-reaction-observer-micrometer/                       # Micrometer implementation of the metrics the domain defines
 jeap-reaction-observer-persistence/                      # JPA entities, JDBC/JPA repository implementations, Flyway schema
   src/main/resources/db/migration/common/                # Schema + evolution migrations, incl. ShedLock table
@@ -39,6 +41,9 @@ jeap-reaction-observer-web/                              # Spring Boot applicati
     SystemController.java                                # Known system names
     StatisticsController.java                            # Last observation date per component
     ManagementController.java                            # Manual aggregation trigger
+    ingestion/ReactionReportController.java              # HTTP input of reaction reports (DTOs in ingestion/v1)
+  src/main/java/ch/admin/bit/jeap/reaction/observer/web/ingestion/  # Validation, admission filter and store of reports
+  src/test/resources/ingestion/v1/examples/              # Example reports, copied by the reporter side of the library
   src/main/resources/
     reactionObserverDefaultProperties.properties         # Default service properties
     application-localtest.yml                            # Local profile using Postgres + Kafka from docker-compose
@@ -72,7 +77,11 @@ Docker/ and root files: docker/docker-compose.yml, Jenkinsfile, CHANGELOG.md, pu
 - `ReactionIdentifiedEventListener` stores reaction definitions, while `ReactionsObservedEventListener` stores counted observations keyed by the event idempotence id.
 - The graph served by the API is rebuilt from persisted reactions and filtered to reactions observed within the configured statistics window; trigger edges are enriched with median values computed from aggregated daily counts.
 - Predecessor edges and the status of a reaction are derived with every refresh (`Lineage`) and never stored; a new reaction model version needs an entry in `ObservationTypeCatalog` after checking that it is additive (see `docs/architecture.md`).
-- REST API security uses OAuth2 bearer tokens with semantic roles `<system-name>_@reactions_#read` and `..._#write`; Basic Auth is not supported.
+- REST API security uses OAuth2 bearer tokens with semantic roles `<system-name>_@reactions_#read`, `..._#write` and `..._#report` (HTTP input); Basic Auth is not supported.
+- The web and MCP modules must not depend on Kafka or jEAP Messaging at compile or runtime scope (enforcer rule);
+  the Kafka module is test scope there and brought in by `jeap-reaction-observer-service-instance`.
+- The OpenAPI of the HTTP input is code-first (group `reaction-observer-service-ingestion-v1`);
+  `ReactionReportContractIT` checks the example reports against it.
 - Database changes are Flyway migrations only — add new `V*__*.sql` files under `db/migration/common`, never edit applied migrations.
 
 ## Docs
