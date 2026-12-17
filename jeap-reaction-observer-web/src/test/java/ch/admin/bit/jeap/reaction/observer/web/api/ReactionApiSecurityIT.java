@@ -7,17 +7,13 @@ import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Reaction;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.SemanticType;
 import ch.admin.bit.jeap.reaction.observer.domain.models.graph.Trigger;
 import ch.admin.bit.jeap.reaction.observer.web.GraphHolder;
+import ch.admin.bit.jeap.reaction.observer.web.JwksServer;
 import ch.admin.bit.jeap.reaction.observer.web.ReactionObserverApplication;
 import ch.admin.bit.jeap.reaction.observer.web.service.ScheduledTasksService;
 import ch.admin.bit.jeap.security.resource.token.JeapAuthenticationContext;
 import ch.admin.bit.jeap.security.test.jws.JwsBuilder;
 import ch.admin.bit.jeap.security.test.jws.JwsBuilderFactory;
 import ch.admin.bit.jeap.security.test.resource.configuration.JeapOAuth2IntegrationTestResourceConfiguration;
-import ch.admin.bit.jeap.security.test.jws.TestKeyProvider;
-import ch.admin.bit.jeap.security.test.jws.TestKeyProviderConfigurationProperties;
-import ch.admin.bit.jeap.security.test.resource.jwks.JwksEndpointMockBase;
-import com.nimbusds.jose.jwk.JWKSet;
-import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -39,8 +34,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -376,39 +369,5 @@ class ReactionApiSecurityIT extends KafkaIntegrationTestBase {
                 .build();
         return new Graph(List.of(message, reaction),
                 List.of(Trigger.builder().source(message).target(reaction).median(3).build()));
-    }
-
-    /**
-     * A JWKS endpoint on a socket this class holds: the public half of the key {@link JwsBuilderFactory}
-     * signs the test tokens with, served on the path the resource server is pointed at.
-     */
-    private record JwksServer(HttpServer server, String uri) {
-
-        static JwksServer start() {
-            try {
-                TestKeyProvider keys = new TestKeyProvider(new TestKeyProviderConfigurationProperties(),
-                        new DefaultResourceLoader());
-                byte[] jwks = new JWKSet(keys.getAuthServerKey().toPublicJWK()).toString(true)
-                        .getBytes(StandardCharsets.UTF_8);
-                HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
-                server.createContext(JwksEndpointMockBase.getJwksPath(), exchange -> {
-                    exchange.getResponseHeaders().add("Content-Type", "application/json");
-                    exchange.sendResponseHeaders(200, jwks.length);
-                    try (var body = exchange.getResponseBody()) {
-                        body.write(jwks);
-                    }
-                });
-                server.start();
-                String uri = "http://localhost:" + server.getAddress().getPort()
-                             + JwksEndpointMockBase.getJwksPath();
-                return new JwksServer(server, uri);
-            } catch (IOException e) {
-                throw new IllegalStateException("Could not start the JWKS endpoint of this test", e);
-            }
-        }
-
-        void stop() {
-            server.stop(0);
-        }
     }
 }
