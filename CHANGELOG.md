@@ -13,9 +13,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   module directly has to add it to keep the Kafka input.
 
 ### Added
-- Reports over HTTP: `POST /api/ingestion/v1/reaction-reports` accepts reaction reports of services without jEAP
-  Messaging, with the role `<system-name>_@reactions_#report` and the Springdoc group
-  `reaction-observer-service-ingestion-v1` (see [Reaction reports over HTTP](docs/reaction-reports.md)).
+- Reports over HTTP: `PUT /api/reaction-reports/{reportId}` accepts reaction reports of services without jEAP
+  Messaging, with a UUID version 7 as report id, the role `<system-name>_@reactions_#report` and the Springdoc group
+  `reaction-observer-service-reaction-reports` (see [Reaction reports over HTTP](docs/reaction-reports.md)). A
+  repetition is counted once, also while its first attempt is being stored; another report under the same id is
+  answered `409`.
+- Table `reaction_report` with the ids of the received reports, deleted by the housekeeping of the observed reactions.
+- The error answers of the service carry the trace id of the request in the property `traceId`.
 - Properties `jeap.reaction.observer.service.ingestion.max-report-size` (`8MB`), `max-concurrent-reports` (`8`) and
   `retry-after` (`5s`).
 - Operation without Kafka: `jeap.reaction.observer.service.kafka.enabled=false` starts neither jEAP Messaging nor
@@ -26,8 +30,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A concurrent first identification of a reaction no longer fails: exactly one reaction is created, and the other
   identifications update its reaction model version. Over Kafka, such events no longer end up in the error handling.
 - The default `spring.datasource.hikari.maximum-pool-size` is 30 instead of 20; allow for it in `max_connections`.
-- Internal: `ReactionRepository.saveAll`, `Reaction.normalizeSystem`, `ReactionObserverMetrics.reportEntriesSkipped`
-  and new constructor arguments of `ReactionRepositoryImpl`.
+- Internal: `ReactionRepository.saveAll`, `Reaction.normalizeSystem`, `ReactionObserverMetrics.reportEntriesSkipped`,
+  `ReactionReportRepository`, and new constructor arguments of `ReactionRepositoryImpl` and `ScheduledTasksService`.
 
 ## [14.2.0] - 2026-12-18
 

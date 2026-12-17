@@ -110,9 +110,10 @@ Then start `ReactionObserverApplication` with the profile `localtest` and
 `jeap.reaction.observer.service.kafka.enabled=false`, for example with the environment variable
 `JEAP_REACTION_OBSERVER_SERVICE_KAFKA_ENABLED=false`. The Kafka settings of the profile are then ignored.
 
-Then post an example report with a token that has the role `jeap_@reactions_#report`, for example through Swagger
-UI or with `curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data
-@<example>.json http://localhost:8080/jeap-reaction-observer/api/ingestion/v1/reaction-reports`.
+Then send an example report with a token that has the role `jeap_@reactions_#report` and a new UUID version 7 as
+report id, for example through Swagger UI or with `curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type:
+application/json" --data @<example>.json
+http://localhost:8080/jeap-reaction-observer/api/reaction-reports/<reportId>`.
 
 ## Useful commands
 

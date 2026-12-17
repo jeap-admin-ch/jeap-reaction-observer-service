@@ -108,7 +108,8 @@ The schedules are implemented in `ScheduledTasksService` as follows:
   leaves the rest to the next runs, so working off a large backlog does not keep the job running for hours. Reaching
   that limit is logged as a warning. The limit is also the most the table can shrink per run, so keep it above the
   number of observed reactions ingested per day, or the backlog never shrinks. Both values must be at least 1,
-  otherwise the service does not start
+  otherwise the service does not start. The same run then deletes the ids of the reaction reports received before
+  yesterday, with the same batch size and limit
 - aggregated-data housekeeping: deletes daily aggregates older than `statistics-period-in-days`
 - graph refresh: rebuilds the in-memory graph from reactions observed within the same statistics window
 

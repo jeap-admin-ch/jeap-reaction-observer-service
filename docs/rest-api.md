@@ -48,15 +48,20 @@ which enables CSRF with a cookie repository.
 | `GET`  | `/api/systems/names`                    | read  | Returns all distinct non-null system names                                                                 |
 | `GET`  | `/api/statistics/last-observation-date` | read  | Returns the latest aggregated observation date per component                                               |
 | `GET`  | `/api/management/aggregate-data/{date}` | write | Triggers aggregation for the given `yyyy-mm-dd` date and returns a plain-text success/error message         |
-| `POST` | `/api/ingestion/v1/reaction-reports`    | report | Stores a reaction report, see [Reaction reports over HTTP](reaction-reports.md)                           |
+| `PUT`  | `/api/reaction-reports/{reportId}`      | report | Stores a reaction report, see [Reaction reports over HTTP](reaction-reports.md)                           |
 
 The graph endpoints exist in two versions. The paths without a version (`/api/graphs/**`) are the **API v1**, which
 is frozen: it keeps its format and shows messages only (see
 [Messages only in the API v1](#messages-only-in-the-api-v1)). The **API v2** (`/api/v2/graphs/**`) shows every kind of
 interface, see [API v2](#api-v2). The other endpoints (`/api/components/names`, `/api/systems/names`,
 `/api/statistics/last-observation-date`, `/api/management/**`) have no version and are a contract as well: they
-do not change with the version of the graph API. The input of reports has a version of its own
-(`/api/ingestion/v1/**`), and its OpenAPI document is the group `reaction-observer-service-ingestion-v1`.
+do not change with the version of the graph API. The input of reports is versioned by its own resource: it has no
+version until its first incompatible change, which gets `/api/reaction-reports/v2/{reportId}` (see
+[Versioning](reaction-reports.md#versioning)). Its OpenAPI document is the group
+`reaction-observer-service-reaction-reports`.
+
+Error answers with a body, such as `404` and `500`, carry the trace id of the request in the property `traceId`, by
+which its logs and traces are found. `401` and `403` of the security filters have no body.
 
 ## The indexes, and conditional requests
 
@@ -448,7 +453,7 @@ If Swagger UI is enabled in the surrounding deployment, it reflects these groups
 
 - `reaction-observer-service-api`: the API v1 and the endpoints without a version
 - `reaction-observer-service-api-v2`: the API v2
-- `reaction-observer-service-ingestion-v1`: the [input of reaction reports](reaction-reports.md)
+- `reaction-observer-service-reaction-reports`: the [input of reaction reports](reaction-reports.md)
 
 Each group has the version of its API, `1.0.0`, `2.0.0` and `1.0.0`.
 

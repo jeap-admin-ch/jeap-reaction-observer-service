@@ -80,7 +80,7 @@ Docker/ and root files: docker/docker-compose.yml, Jenkinsfile, CHANGELOG.md, pu
 - REST API security uses OAuth2 bearer tokens with semantic roles `<system-name>_@reactions_#read`, `..._#write` and `..._#report` (HTTP input); Basic Auth is not supported.
 - The web and MCP modules must not depend on Kafka or jEAP Messaging at compile or runtime scope (enforcer rule);
   the Kafka module is test scope there and brought in by `jeap-reaction-observer-service-instance`.
-- The OpenAPI of the HTTP input is code-first (group `reaction-observer-service-ingestion-v1`);
+- The OpenAPI of the HTTP input is code-first (group `reaction-observer-service-reaction-reports`);
   `ReactionReportContractIT` checks the example reports against it.
 - Database changes are Flyway migrations only — add new `V*__*.sql` files under `db/migration/common`, never edit applied migrations.
 

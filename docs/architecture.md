@@ -19,7 +19,7 @@ applicationplatform-reaction-identified"]
     Producer -->|reactions-observed-event v1| TopicB["Kafka topic
 applicationplatform-reactions-observed"]
     Reporter["Producer microservices
-without jEAP Messaging"] -->|"POST /api/ingestion/v1/reaction-reports"| Service
+without jEAP Messaging"] -->|"PUT /api/reaction-reports/{reportId}"| Service
     TopicA --> Service["jEAP Reaction Observer Service"]
     TopicB --> Service
     Service -->|persist identified reactions| Db[(PostgreSQL)]
@@ -135,7 +135,9 @@ actions. An event that reports a reaction model version below 1 is rejected as a
 
 Persistence is idempotent per event idempotence id: `ObservedReactionRepositoryImpl` saves a batch only if no row with the
 same idempotence id exists yet, and checks that before it looks up any reaction. The counts of a reaction report have
-the idempotence id `http_<reportId>`.
+the idempotence id `http_<reportId>`. A report is also recorded by its id in `reaction_report` before anything of it
+is stored: the primary key makes a repetition that overlaps with its first attempt wait for it, which the check of
+the idempotence id alone does not (see [Reaction reports over HTTP](reaction-reports.md#what-is-stored)).
 
 A count of a reaction id that has not been identified is **skipped**, and the other counts of the event are saved.
 The skipped counts are logged and counted in `reaction_observer_service_unknown_reaction_counts_total` (see
@@ -159,6 +161,7 @@ Flyway creates four main tables over time:
 - `observation_property` for trigger/action properties
 - `observed_reaction` for raw timeframe-based counts
 - `observed_reactions_aggregated` for daily aggregated counts
+- `reaction_report` for the ids of the reaction reports received over HTTP, with a hash of their content
 
 Later migrations add ShedLock support, multi-action storage, the producer system name, an idempotence index, an
 interface table used to normalize trigger/action interface definitions, and longer interface columns (`type` up to

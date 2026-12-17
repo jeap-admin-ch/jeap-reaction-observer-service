@@ -23,7 +23,7 @@ token, at most once a minute.
 The warnings logged with these metrics name the component, the reaction ids, or the interface concerned.
 
 The requests of the HTTP input, with their status and duration, are in the standard metric `http_server_requests`
-with `uri="/api/ingestion/v1/reaction-reports"`.
+with `uri="/api/reaction-reports/{reportId}"`.
 
 ## Timings
 
