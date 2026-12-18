@@ -11,7 +11,7 @@ import java.time.OffsetDateTime;
 @Schema(name = "ReportTimeframe", description = """
         The interval the report counts, as timestamps with an offset. Its start determines the day the counts are \
         assigned to, in the time zone of the service; an interval across midnight is not split. The end is not \
-        before the start.""")
+        before the start. Both are within 1970-01-01T00:00:00Z and the end of the year 9999.""")
 public record ReportTimeframe(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, example = "2026-11-20T10:05:00+01:00")

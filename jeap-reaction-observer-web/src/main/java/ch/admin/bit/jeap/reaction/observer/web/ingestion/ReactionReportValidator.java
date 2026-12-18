@@ -16,6 +16,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -50,6 +52,13 @@ class ReactionReportValidator {
     static final int MAX_PROPERTY_LENGTH = 1024;
     /** Below the limit of PostgreSQL for an entry of the unique index on the type and FQN of an interface. */
     static final int MAX_INTERFACE_BYTES = 2400;
+    /**
+     * The first instant a timestamp of a report may have. Together with {@link #END_OF_TIMESTAMPS} far within what
+     * PostgreSQL stores; a timestamp outside would fail the whole report, e.g. a year past 294276.
+     */
+    static final Instant START_OF_TIMESTAMPS = Instant.parse("1970-01-01T00:00:00Z");
+    /** The first instant after the last one a timestamp of a report may have, the end of the year 9999. */
+    static final Instant END_OF_TIMESTAMPS = Instant.parse("+10000-01-01T00:00:00Z");
     /**
      * Below the limit of PostgreSQL for an entry of the unique index on the component and reaction id of a reaction.
      * An entry past it would fail the whole report, so it is skipped.
@@ -191,6 +200,9 @@ class ReactionReportValidator {
         if (timeframe == null || timeframe.start() == null || timeframe.end() == null) {
             throw new InvalidReportException("timeframe with start and end is missing");
         }
+        if (!isStorableTime(timeframe.start()) || !isStorableTime(timeframe.end())) {
+            throw new InvalidReportException("the timeframe is not within 1970-01-01T00:00:00Z and the end of the year 9999");
+        }
         if (timeframe.end().isBefore(timeframe.start())) {
             throw new InvalidReportException("the end of the timeframe is before its start");
         }
@@ -204,6 +216,9 @@ class ReactionReportValidator {
                                        ReportDefinition definition, ZonedDateTime receivedAt) {
         List<ReportObservation> actionsReported = definition.actions() == null ? List.of() : definition.actions();
         if (definition.trigger() == null && actionsReported.isEmpty()) {
+            return null;
+        }
+        if (definition.identifiedAt() != null && !isStorableTime(definition.identifiedAt())) {
             return null;
         }
         Observation trigger = null;
@@ -259,6 +274,11 @@ class ReactionReportValidator {
     /** A value that can be stored in a text column: not blank, within the limit and without NUL. */
     private static boolean isText(String value, int maxLength) {
         return value != null && !value.isBlank() && value.length() <= maxLength && !containsNul(value);
+    }
+
+    private static boolean isStorableTime(OffsetDateTime time) {
+        Instant instant = time.toInstant();
+        return !instant.isBefore(START_OF_TIMESTAMPS) && instant.isBefore(END_OF_TIMESTAMPS);
     }
 
     private static boolean containsNul(String value) {

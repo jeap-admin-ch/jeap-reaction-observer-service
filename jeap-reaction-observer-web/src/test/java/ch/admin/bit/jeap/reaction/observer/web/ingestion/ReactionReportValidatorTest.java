@@ -143,6 +143,27 @@ class ReactionReportValidatorTest {
     }
 
     @Test
+    void envelope_timeframeWithinTheRangeOfTimestamps_isAccepted_andOutsideItRejectsTheReport() {
+        OffsetDateTime first = OffsetDateTime.parse("1970-01-01T00:00:00Z");
+        OffsetDateTime last = OffsetDateTime.parse("9999-12-31T23:59:59.999999999Z");
+        validator.validate(REPORT_ID, new ReactionReport(1, "jme", COMPONENT, new ReportTimeframe(first, last),
+                List.of()));
+        // The same instants with another offset
+        validator.validate(REPORT_ID, new ReactionReport(1, "jme", COMPONENT, new ReportTimeframe(
+                first.withOffsetSameInstant(ZoneOffset.ofHours(-5)), last.withOffsetSameInstant(ZoneOffset.ofHours(14))),
+                List.of()));
+
+        assertRejected(new ReactionReport(1, "jme", COMPONENT,
+                new ReportTimeframe(first.minusNanos(1), start()), List.of()), "timeframe");
+        assertRejected(new ReactionReport(1, "jme", COMPONENT,
+                new ReportTimeframe(start(), last.plusNanos(1)), List.of()), "timeframe");
+        // Past what PostgreSQL stores: the year 300000
+        assertRejected(new ReactionReport(1, "jme", COMPONENT,
+                new ReportTimeframe(OffsetDateTime.parse("+300000-01-01T00:00:00Z"),
+                        OffsetDateTime.parse("+300000-01-01T00:05:00Z")), List.of()), "timeframe");
+    }
+
+    @Test
     void envelope_systemIsStoredInLowerCase() {
         ValidatedReport validated = validator.validate(REPORT_ID, new ReactionReport(1, "JME", COMPONENT, timeframe(),
                 List.of(entry(REACTION_ID, 1L, 2L, definition(trigger())))));
@@ -298,6 +319,21 @@ class ReactionReportValidatorTest {
 
         assertThat(validated.definitions()).isEmpty();
         assertThat(validated.counts()).hasSize(2);
+        assertThat(validated.skipped()).containsExactly(Map.entry(ReportEntrySkipReason.INVALID_DEFINITION, 2));
+    }
+
+    @Test
+    void definition_identifiedOutsideTheRangeOfTimestamps_isSkipped_andTheCountStored() {
+        ValidatedReport validated = validator.validate(REPORT_ID, report(
+                entry("rPast", 1L, 2L, new ReportDefinition(OffsetDateTime.parse("+300000-01-01T00:00:00Z"),
+                        trigger(), List.of())),
+                entry("rBefore", 1L, 2L, new ReportDefinition(OffsetDateTime.parse("1969-12-31T23:59:59Z"),
+                        trigger(), List.of())),
+                entry("rFirst", 1L, 2L, new ReportDefinition(OffsetDateTime.parse("1970-01-01T00:00:00Z"),
+                        trigger(), List.of()))));
+
+        assertThat(validated.definitions()).extracting(Reaction::reactionId).containsExactly("rFirst");
+        assertThat(validated.counts()).hasSize(3);
         assertThat(validated.skipped()).containsExactly(Map.entry(ReportEntrySkipReason.INVALID_DEFINITION, 2));
     }
 

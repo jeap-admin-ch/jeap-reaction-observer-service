@@ -14,7 +14,8 @@ public record ReportDefinition(
 
         @Schema(example = "2026-11-20T10:05:12.345+01:00", description = """
                 When the reporter identified the reaction. Stored for a reaction the service does not know yet; if \
-                missing, the time the report is received.""")
+                missing, the time the report is received. Within 1970-01-01T00:00:00Z and the end of the year 9999, \
+                else the definition is skipped.""")
         OffsetDateTime identifiedAt,
 
         @Schema(description = "What triggered the reaction. A definition has a trigger, at least one action, or both.")

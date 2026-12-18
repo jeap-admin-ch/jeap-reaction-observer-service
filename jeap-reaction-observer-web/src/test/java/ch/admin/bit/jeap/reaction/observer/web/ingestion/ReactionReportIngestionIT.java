@@ -250,6 +250,27 @@ class ReactionReportIngestionIT extends HttpIngestionTestBase {
         verify(metrics).reportEntriesSkipped(ReportEntrySkipReason.INVALID_COUNT, 1);
     }
 
+    /**
+     * PostgreSQL stores no timestamp past the year 294276. A timeframe outside the range of the contract rejects the
+     * report with 400, an identification time outside it skips the definition; neither fails with 500.
+     */
+    @Test
+    void timestampsOutsideTheirRange_areRejectedOrSkipped_insteadOfFailingTheReport() throws Exception {
+        String outsideTimeframe = ExampleReports.load(FULL)
+                .replace("\"2026-11-20T10:05:00+01:00\"", "\"+300000-01-01T00:00:00Z\"")
+                .replace("\"2026-11-20T10:10:00+01:00\"", "\"+300000-01-01T00:05:00Z\"");
+        report(outsideTimeframe, REPORT_ROLE)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(containsString("timeframe")));
+
+        String outsideIdentifiedAt = ExampleReports.load(FULL)
+                .replace("\"2026-11-20T10:05:12.345+01:00\"", "\"+300000-01-01T00:00:00Z\"");
+        report(outsideIdentifiedAt, REPORT_ROLE).andExpect(status().isNoContent());
+
+        assertThat(reactions()).isZero();
+        verify(metrics).reportEntriesSkipped(ReportEntrySkipReason.INVALID_DEFINITION, 1);
+    }
+
     private static String entryWithTrigger(String reactionId) {
         return """
                 {"reactionId": "%s", "count": 1, "reactionModelVersion": 2, "definition": {"trigger":

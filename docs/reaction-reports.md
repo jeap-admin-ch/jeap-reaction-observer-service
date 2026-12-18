@@ -42,7 +42,7 @@ The time embedded in the id is not checked. The id is stored in lower case: an i
 | `schemaVersion` | yes | `1` | `400` |
 | `system` | yes | not blank, at most 1024 characters; stored in lower case | `400` |
 | `component` | yes | not blank, at most 1024 characters and 1024 bytes in UTF-8 | `400` |
-| `timeframe.start`, `timeframe.end` | yes | timestamps with an offset, `start` not after `end` | `400` |
+| `timeframe.start`, `timeframe.end` | yes | timestamps with an offset, `start` not after `end`, both from 1970-01-01T00:00:00Z to the end of the year 9999 | `400` |
 | `entries` | yes | an array, may be empty | `400` |
 
 Fields the service does not know are ignored.
@@ -60,7 +60,8 @@ rejects the report with `400`, in an entry it is handled like a value past its l
 | `definition` | no | see below | definition skipped (`invalid_definition`), the count is still stored if the reaction is known |
 
 A definition has a trigger, at least one action, or both. `definition.identifiedAt` is optional; without it, the
-time of receipt is stored.
+time of receipt is stored. Like the timeframe, it is from 1970-01-01T00:00:00Z to the end of the year 9999, else the
+definition is skipped.
 
 | Observation field | Required | Rule |
 |---|---|---|
