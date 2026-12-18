@@ -231,6 +231,25 @@ class ReactionReportIngestionIT extends HttpIngestionTestBase {
         verify(metrics).reportEntriesSkipped(ReportEntrySkipReason.INVALID_COUNT, 1);
     }
 
+    /**
+     * PostgreSQL cannot store NUL in a text column. An entry with one is skipped instead of failing the whole report;
+     * the JSON escape is what a reporter sends.
+     */
+    @Test
+    void entryWithANulCharacter_isSkipped_andTheOtherEntriesAreStored() throws Exception {
+        String report = """
+                {"schemaVersion": 1, "system": "jme", "component": "jme-ros-order-service",
+                 "timeframe": {"start": "2026-11-20T10:05:00+01:00", "end": "2026-11-20T10:10:00+01:00"},
+                 "entries": [%s, %s]}""".formatted(entryWithTrigger("r\\u0000nul"), entryWithTrigger("r-valid"));
+
+        report(report, REPORT_ROLE).andExpect(status().isNoContent());
+
+        assertThat(reactionsWithId("r-valid")).isOne();
+        assertThat(reactions()).isOne();
+        assertThat(count("select count(*) from observed_reaction")).isOne();
+        verify(metrics).reportEntriesSkipped(ReportEntrySkipReason.INVALID_COUNT, 1);
+    }
+
     private static String entryWithTrigger(String reactionId) {
         return """
                 {"reactionId": "%s", "count": 1, "reactionModelVersion": 2, "definition": {"trigger":

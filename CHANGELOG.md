@@ -23,7 +23,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The error answers of the service carry the trace id of the request in the property `traceId`.
 - An entry of a report whose component and reaction id together exceed 2400 bytes in UTF-8, the limit of their unique
   index, is skipped (`invalid_count`) instead of failing the report; a component of more than 1024 bytes is
-  answered `400`.
+  answered `400`. The same holds for text with the NUL character, which PostgreSQL cannot store.
 - Properties `jeap.reaction.observer.service.ingestion.max-report-size` (`8MB`), `max-concurrent-reports` (`8`) and
   `retry-after` (`5s`).
 - Operation without Kafka: `jeap.reaction.observer.service.kafka.enabled=false` starts neither jEAP Messaging nor

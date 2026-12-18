@@ -39,6 +39,7 @@ class ReactionReportValidatorTest {
     private static final String COMPONENT = "jme-ros-order-service";
     private static final String REACTION_ID = "event:JmeRosOrderSubmittedEvent#full";
     private static final long MAX = Integer.MAX_VALUE;
+    private static final String NUL = "\u0000";
     /** Two bytes in UTF-8. */
     private static final String TWO_BYTES = "é";
 
@@ -244,6 +245,35 @@ class ReactionReportValidatorTest {
                 .containsExactly("r1@1", "rMax@" + MAX);
         assertThat(validated.definitions()).extracting(Reaction::reactionId).containsExactly("r1", "rMax");
         assertThat(validated.skipped()).containsExactly(Map.entry(ReportEntrySkipReason.VALUE_OUT_OF_RANGE, 3));
+    }
+
+    // --- NUL, which PostgreSQL cannot store in a text column
+
+    @Test
+    void nul_inTheSystemOrComponent_rejectsTheReport() {
+        assertRejected(new ReactionReport(1, "jme" + NUL, COMPONENT, timeframe(), List.of()), "system");
+        assertRejected(new ReactionReport(1, "jme", COMPONENT + NUL, timeframe(), List.of()), "component");
+    }
+
+    @Test
+    void nul_inTheReactionId_skipsTheEntry() {
+        ValidatedReport validated = validator.validate(REPORT_ID, report(
+                entry(REACTION_ID + NUL, 1L, 2L, definition(trigger())),
+                entry(REACTION_ID, 1L, 2L, definition(trigger()))));
+
+        assertThat(validated.counts()).extracting(count -> count.reactionId()).containsExactly(REACTION_ID);
+        assertThat(validated.definitions()).hasSize(1);
+        assertThat(validated.skipped()).containsExactly(Map.entry(ReportEntrySkipReason.INVALID_COUNT, 1));
+    }
+
+    @Test
+    void nul_inAnObservation_skipsTheDefinition() {
+        assertSkipped(observation("id" + NUL, "event", "Fqn", Map.of()));
+        assertSkipped(observation("id", "event" + NUL, "Fqn", Map.of()));
+        assertSkipped(observation("id", "event", "Fqn" + NUL, Map.of()));
+        assertSkipped(observation("id", "event", "Fqn", Map.of("k" + NUL, "v")));
+        assertSkipped(observation("id", "event", "Fqn", Map.of("k", "v" + NUL)));
+        assertSkipped(observation("id", "event", "Fqn", Map.of("k", NUL)));
     }
 
     // --- definitions

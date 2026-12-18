@@ -47,6 +47,9 @@ The time embedded in the id is not checked. The id is stored in lower case: an i
 
 Fields the service does not know are ignored.
 
+No text value may contain the NUL character (U+0000), which PostgreSQL cannot store: in `system` or `component` it
+rejects the report with `400`, in an entry it is handled like a value past its limit.
+
 ## Entries
 
 | Field | Required | Rule | When broken |

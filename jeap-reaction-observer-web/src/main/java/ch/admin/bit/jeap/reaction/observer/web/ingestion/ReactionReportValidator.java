@@ -35,7 +35,9 @@ import java.util.regex.Pattern;
  * part of it concerned. The definition and the count of an entry are checked separately.
  * <p>
  * The limits are those of the columns the values are stored in, and of the unique indexes on the interfaces and on
- * the component and reaction id of a reaction, which PostgreSQL limits to about 2700 bytes per entry.
+ * the component and reaction id of a reaction, which PostgreSQL limits to about 2700 bytes per entry. No text may
+ * contain the NUL character, which PostgreSQL cannot store in a text column: like a value past a limit, it would
+ * fail the whole report instead of the entry concerned.
  */
 class ReactionReportValidator {
 
@@ -177,11 +179,13 @@ class ReactionReportValidator {
                     .formatted(report.schemaVersion(), SUPPORTED_SCHEMA_VERSION));
         }
         if (!isText(report.system(), MAX_NAME_LENGTH)) {
-            throw new InvalidReportException("system is missing, blank or longer than " + MAX_NAME_LENGTH);
+            throw new InvalidReportException("system is missing, blank, longer than %d characters or contains NUL"
+                    .formatted(MAX_NAME_LENGTH));
         }
         if (!isText(report.component(), MAX_NAME_LENGTH) || utf8Length(report.component()) > MAX_COMPONENT_BYTES) {
-            throw new InvalidReportException("component is missing, blank or longer than %d characters or %d bytes in UTF-8"
-                    .formatted(MAX_NAME_LENGTH, MAX_COMPONENT_BYTES));
+            throw new InvalidReportException(
+                    "component is missing, blank, longer than %d characters or %d bytes in UTF-8 or contains NUL"
+                            .formatted(MAX_NAME_LENGTH, MAX_COMPONENT_BYTES));
         }
         ReportTimeframe timeframe = report.timeframe();
         if (timeframe == null || timeframe.start() == null || timeframe.end() == null) {
@@ -233,7 +237,7 @@ class ReactionReportValidator {
         Map<String, String> props = observation.props() == null ? Map.of() : observation.props();
         for (Map.Entry<String, String> property : props.entrySet()) {
             if (!isText(property.getKey(), MAX_PROPERTY_LENGTH) || property.getValue() == null
-                || property.getValue().length() > MAX_PROPERTY_LENGTH) {
+                || property.getValue().length() > MAX_PROPERTY_LENGTH || containsNul(property.getValue())) {
                 return null;
             }
         }
@@ -252,8 +256,13 @@ class ReactionReportValidator {
         return second.reactionModelVersion() > first.reactionModelVersion() ? second : first;
     }
 
+    /** A value that can be stored in a text column: not blank, within the limit and without NUL. */
     private static boolean isText(String value, int maxLength) {
-        return value != null && !value.isBlank() && value.length() <= maxLength;
+        return value != null && !value.isBlank() && value.length() <= maxLength && !containsNul(value);
+    }
+
+    private static boolean containsNul(String value) {
+        return value.indexOf('\u0000') >= 0;
     }
 
     private static int utf8Length(String value) {
