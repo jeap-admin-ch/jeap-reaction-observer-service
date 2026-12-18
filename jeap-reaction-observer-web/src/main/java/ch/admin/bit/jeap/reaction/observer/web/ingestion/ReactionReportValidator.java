@@ -147,10 +147,21 @@ class ReactionReportValidator {
         return id;
     }
 
-    /** A SHA-256 of the report as the service read it; properties it does not know are not part of it. */
+    /**
+     * A SHA-256 of the report as the service read it; properties it does not know are not part of it. The entries
+     * are hashed in a fixed order, as their order has no meaning: a repetition that sends them in another order is
+     * the same report.
+     */
     static String contentHash(ReactionReport report) {
+        ReactionReport envelope = new ReactionReport(report.schemaVersion(), report.system(), report.component(),
+                report.timeframe(), List.of());
+        List<String> entries = report.entries().stream()
+                .map(CANONICAL_JSON::writeValueAsString)
+                .sorted()
+                .toList();
+        Map<String, Object> canonical = Map.of("envelope", envelope, "entries", entries);
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(CANONICAL_JSON.writeValueAsBytes(report));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(CANONICAL_JSON.writeValueAsBytes(canonical));
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is not available", e);

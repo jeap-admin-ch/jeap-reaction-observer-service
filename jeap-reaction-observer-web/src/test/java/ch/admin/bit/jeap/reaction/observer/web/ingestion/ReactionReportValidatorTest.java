@@ -372,6 +372,18 @@ class ReactionReportValidatorTest {
                 .isEqualTo(hash);
     }
 
+    @Test
+    void contentHash_isIndependentOfTheOrderOfTheEntries() {
+        ReportEntry first = entry("r1", 1L, 2L, definition(trigger()));
+        ReportEntry second = entry("r2", 5L, 2L, null);
+
+        String hash = ReactionReportValidator.contentHash(report(first, second));
+
+        assertThat(ReactionReportValidator.contentHash(report(second, first))).isEqualTo(hash);
+        assertThat(ReactionReportValidator.contentHash(report(first))).isNotEqualTo(hash);
+        assertThat(ReactionReportValidator.contentHash(report(first, first, second))).isNotEqualTo(hash);
+    }
+
     // --- helpers
 
     private void assertStored(ReportObservation trigger) {

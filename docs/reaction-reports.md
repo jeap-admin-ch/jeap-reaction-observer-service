@@ -83,8 +83,8 @@ first, in the table `reaction_report` with a hash of the content: a repetition t
 is still being stored, on the same or another replica, waits for it and is a repetition once the first attempt has
 committed. If the first attempt rolls back, the repetition is stored as a new report.
 
-The content compared is the report as the service reads it: the order of the fields and fields the service does
-not know make no difference. The day of a count is derived from the timeframe in the same way as for the events.
+The content compared is the report as the service reads it: the order of the fields and of the entries, and fields
+the service does not know make no difference. The day of a count is derived from the timeframe in the same way as for the events.
 
 The report ids are kept until the housekeeping of the observed reactions after the day after their receipt (see
 [Configuration](configuration.md#scheduling-semantics)). A repetition after that is stored as a new report.

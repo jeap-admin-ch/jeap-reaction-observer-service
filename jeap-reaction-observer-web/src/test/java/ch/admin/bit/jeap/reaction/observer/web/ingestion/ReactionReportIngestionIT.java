@@ -7,6 +7,8 @@ import ch.admin.bit.jeap.reaction.observer.domain.ReportEntrySkipReason;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -233,6 +235,25 @@ class ReactionReportIngestionIT extends HttpIngestionTestBase {
         return """
                 {"reactionId": "%s", "count": 1, "reactionModelVersion": 2, "definition": {"trigger":
                   {"id": "event:E", "type": "event", "fqn": "E", "props": {"topic": "t"}}}}""".formatted(reactionId);
+    }
+
+    @Test
+    void repetitionWithTheEntriesInAnotherOrder_isARepetition() throws Exception {
+        String reportId = ExampleReports.newReportId();
+        String report = ExampleReports.load(INVALID_NEXT_TO_VALID);
+        ObjectNode reordered =
+                (ObjectNode) ExampleReports.tree(INVALID_NEXT_TO_VALID);
+        ArrayNode entries = (ArrayNode) reordered.get("entries");
+        assertThat(entries.size()).isGreaterThan(1);
+        ArrayNode reversed = reordered.putArray("entries");
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            reversed.add(entries.get(i));
+        }
+
+        reportWithId(reportId, report, REPORT_ROLE).andExpect(status().isNoContent());
+        reportWithId(reportId, reordered.toString(), REPORT_ROLE).andExpect(status().isNoContent());
+
+        assertThat(countRowsOfReport(reportId)).isOne();
     }
 
     @Test
